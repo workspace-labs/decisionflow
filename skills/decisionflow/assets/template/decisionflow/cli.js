@@ -58,10 +58,11 @@ const BROWSERS = [
 function out(lines) { if (lines.length) console.log(lines.join("\n")); }
 function isFile(f) { try { return fs.statSync(f).isFile(); } catch (e) { return false; } }
 function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch (e) { return false; } }
-// What an entry really is, without following a link: "file", "folder", "link", "other", or null if nothing is there.
+// What an entry really is, without following a link: "file", "folder", "link", "other", null if nothing is
+// there, or "unreadable" if it could not be looked at (no permission): never the same as "not there".
 function kind(f) {
   let st;
-  try { st = fs.lstatSync(f); } catch (e) { return null; }
+  try { st = fs.lstatSync(f); } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR" ? null : "unreadable"; }
   return st.isSymbolicLink() ? "link" : st.isFile() ? "file" : st.isDirectory() ? "folder" : "other";
 }
 function sha(f) { return crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex"); }
@@ -191,6 +192,7 @@ function sharedCheck(args) {
   if (!isDir(dir)) { out(["No folder at " + dir + "."]); return 1; }
   const shared = path.join(dir, "shared");
   const sk = kind(shared);
+  if (sk === "unreadable") { out([shared + " cannot be looked at (no permission?). Nothing may be published until it can."]); return 1; }
   if (sk === null) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
   if (sk !== "folder") { out([shared + " should be a folder, not a " + sk + ". Nothing in it may be published."]); return 1; }
   const wordsFile = path.join(dir, "private-words.md");
@@ -208,10 +210,12 @@ function sharedCheck(args) {
   }
   const problems = [], withdraw = [];
   let maps = 0, sealed = 0;
-  for (const name of fs.readdirSync(shared).sort()) {
+  // The one listing read above decides everything: what needs the private list, and which maps are checked.
+  for (const name of folders.slice().sort()) {
     const folder = path.join(shared, name);
     const k = kind(folder);
     if (k === "link") { problems.push("shared/" + name + ": a link, not a map folder. A shared map is a real folder inside shared/."); withdraw.push("shared/" + name); continue; }
+    if (k === null || k === "unreadable") { problems.push("shared/" + name + ": " + (k ? "cannot be looked at" : "disappeared while it was being checked") + ". Check again."); withdraw.push("shared/" + name); continue; }
     if (k !== "folder") { problems.push("shared/" + name + ": a loose " + k + "; shared/ holds only map folders. Move it out."); continue; }
     maps++;
     let p;

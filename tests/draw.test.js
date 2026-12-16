@@ -263,7 +263,17 @@ test("cli print makes one-page PDF and picture from the page, seals them, and th
     assert.ok(Math.abs(Number(box[1]) - d.size[0] * 0.75) <= 1.5 && Math.abs(Number(box[2]) - d.size[1] * 0.75) <= 1.5, "the sealed PDF is not the map's size");
     const png = fs.readFileSync(path.join(folder, "map.png"));
     assert.equal(png.readUInt32BE(16), d.size[0] * 2); assert.equal(png.readUInt32BE(20), d.size[1] * 2);
-    assert.equal(cli("shared-check", ".").status, 0);
+    // One sealed map and one without prints: the passing message counts both.
+    const plain = path.join(dir, "shared", "overview");
+    fs.mkdirSync(plain);
+    fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(plain, "decisionflow"), { recursive: true });
+    const other = example("cedar-clinic-overview-shared.md");
+    fs.writeFileSync(path.join(plain, "map.md"), other);
+    fs.writeFileSync(path.join(plain, "map.html"), fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8")
+      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + other + b));
+    const both = cli("shared-check", ".");
+    assert.equal(both.status, 0, both.stdout);
+    assert.match(both.stdout, /2 shared map\(s\) read and checked: .* 1 with prints that match their seal, 1 without prints/);
     fs.appendFileSync(path.join(folder, "map.pdf"), " ");                  // the PDF is no longer the sealed one
     const r = cli("shared-check", ".");
     assert.equal(r.status, 1); assert.match(r.stdout, /map\.pdf is not the file that was sealed/);

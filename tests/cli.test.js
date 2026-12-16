@@ -282,3 +282,21 @@ test("round 11: a linked map folder or map.md is refused without reading its tar
     }
   } finally { p.done(); }
 });
+
+test("round 12: a shared/ that cannot be looked at is never taken for no shared/", () => {
+  if (process.platform === "win32" || !process.getuid || process.getuid() === 0) return;
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    assert.equal(p.run("shared-check", p.dir).code, 0);
+    fs.chmodSync(p.dir, 0o600);                                     // the project can be listed by name but not entered
+    try {
+      const r = spawnSync(process.execPath, [CLI, "shared-check", p.dir], { encoding: "utf8" });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout + r.stderr, /cannot be looked at|No folder at/);
+      assert.ok(!/nothing is shared/.test(r.stdout), r.stdout);
+    } finally { fs.chmodSync(p.dir, 0o755); }
+    assert.equal(p.run("shared-check", p.dir).code, 0);
+  } finally { p.done(); }
+});
