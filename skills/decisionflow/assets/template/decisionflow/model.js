@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "0.1.0";
+  var VERSION = "0.2.0";
 
   var KINDS = ["start", "decision", "changed", "not", "later", "open"];
   var WORDS = { start: "The idea", decision: "Decision", changed: "Changed", not: "Not doing", later: "Later", open: "Still open" };
@@ -12,7 +12,7 @@
   var NEEDS_WHEN = ["decision", "changed", "not", "later"];
   // "was" keeps history: required on a changed card, allowed on an open card (a decision reopened).
   var MAY_HAVE_WAS = ["changed", "open"];
-  var HEAD_KEYS = ["about", "selection", "by", "date", "copy"];
+  var HEAD_KEYS = ["about", "selection", "by", "date", "copy", "look"];
   var CARD_KEYS = ["why", "when", "was", "label", "see", "alone", "private"];
   // Kinds that carry no approval date: the idea itself, and what is not decided.
   var NO_WHEN = ["start", "open"];
@@ -80,11 +80,11 @@
   function read(text) {
     var lines = clean(text).split("\n");
     var problems = [];
-    var map = { title: "", about: "", selection: "", by: "", date: "", copy: "", columns: [], links: [] };
+    var map = { title: "", about: "", selection: "", by: "", date: "", copy: "", look: "", columns: [], links: [] };
     var where = "top";            // top | head | column | card | links
     var column = null, card = null, linksAt = 0, sawTitle = false;
     var cardsById = Object.create(null);   // no inherited names: an id such as "constructor" is an ordinary id
-    var dateLine = 0;
+    var dateLine = 0, sawLook = false;
 
     function say(n, msg) { problems.push("Line " + n + ": " + msg); }
     function tooLong(n, what, value, limit) {
@@ -163,10 +163,12 @@
 
       if (where === "head") {
         var h = field(line);
-        if (!h || HEAD_KEYS.indexOf(h[0]) < 0) { say(n, "under the title only \"- about:\", \"- selection:\", \"- by:\", \"- date:\" and \"- copy:\" are read; this line is not one of them."); return; }
-        if (map[h[0]]) { say(n, "\"- " + h[0] + ":\" is written twice."); return; }
+        if (!h || HEAD_KEYS.indexOf(h[0]) < 0) { say(n, "under the title only \"- about:\", \"- selection:\", \"- by:\", \"- date:\", \"- copy:\" and \"- look:\" are read; this line is not one of them."); return; }
+        if (h[0] === "look" ? sawLook : map[h[0]]) { say(n, "\"- " + h[0] + ":\" is written twice."); return; }
+        if (h[0] === "look") sawLook = true;
         if (!h[1]) { say(n, "\"- " + h[0] + ":\" is empty; write its words or leave the line out."); return; }
         if (h[0] === "copy" && h[1] !== "shared") { say(n, "\"- copy:\" takes only \"shared\"."); return; }
+        if (h[0] === "look" && h[1] !== "hand" && h[1] !== "clean") { say(n, "\"- look:\" takes only \"hand\" or \"clean\"."); return; }
         if (h[0] === "date") dateLine = n;
         map[h[0]] = h[1]; if (LIMITS[h[0]]) tooLong(n, "\"" + h[0] + "\"", h[1], LIMITS[h[0]]);
         return;
@@ -246,6 +248,7 @@
     });
 
     all.forEach(function (k) { delete k.seen; });
+    map.look = map.look || "clean";
     return { map: problems.length ? null : map, problems: problems };
   }
 

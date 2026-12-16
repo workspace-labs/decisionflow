@@ -57,3 +57,21 @@ test("touches: a line over another card is named; its own two cards are not", ()
   assert.equal(layout.touches(dots, blocked, ["a", "c"]), "");
   assert.equal(layout.touches([box(149, 49, 2, 2)], [{ id: "", r: box(140, 0, 60, 100) }], ["a", "b"]), "the title, key or footer");
 });
+
+test("rough ink clearance includes the cubic's bow and the outside of its stroke", () => {
+  const ops = [{ op: "move", data: [0, 10] }, { op: "bcurveTo", data: [20, 6, 80, 6, 100, 10] }];
+  const ink = layout.strokePieces(ops, 2);
+  const near = box(49.9, 5.9, 0.2, 0.15);
+  const clear = box(49.9, 4.8, 0.2, 0.15);
+  const smooth = layout.strokePieces([ops[0], { op: "lineTo", data: [100, 10] }], 2);
+  // At the midpoint the drawn centreline is at y=7 and its ink reaches y=6.
+  assert.ok(!layout.inkTouchesBox(smooth, near));
+  assert.ok(!layout.inkTouchesBox(layout.strokePieces(ops, 1), near), "half-width control");
+  assert.ok(layout.inkTouchesBox(ink, near));
+  assert.ok(!layout.inkTouchesBox(ink, clear));
+  assert.equal(layout.freeSpot([near, clear], [], [], [], bounds, [ink]), clear);
+
+  const other = (y) => layout.strokePieces([{ op: "move", data: [49, y] }, { op: "lineTo", data: [51, y] }], 1);
+  assert.ok(layout.inkMeets(ink, other(5.7)), "painted strokes meet without their centrelines meeting");
+  assert.ok(!layout.inkMeets(ink, other(5)));
+});

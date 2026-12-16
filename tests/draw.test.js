@@ -281,3 +281,119 @@ test("cli print makes one-page PDF and picture from the page, seals them, and th
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const withLook = (text, look) => text.replace(/^(# .*)$/m, "$1\n- look: " + look);
+
+test("hand draws the Cedar cards, words, links and banner with repeatable pen marks", opts, () => {
+  const text = example("cedar-clinic-overview-hand.md");
+  const clean = draw(example("cedar-clinic-overview.md"));
+  const explicit = draw(withLook(example("cedar-clinic-overview.md"), "clean"));
+  assert.equal(explicit.body, clean.body);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-hand-repeat-"));
+  try {
+    const first = path.join(dir, "first.png"), second = path.join(dir, "second.png");
+    const hand = draw(text, { png: first });
+    assert.equal(hand.state, "ready", hand.problems.join(" | "));
+    assert.deepEqual(hand.cards, clean.cards);
+    assert.deepEqual(hand.labels, clean.labels);
+    assert.equal(hand.wires, clean.wires);
+    assert.equal(hand.banner, true);
+    assert.equal((hand.body.match(/class="hand-swatch"/g) || []).length, 6);
+    assert.equal((hand.body.match(/class="hand-arrow"/g) || []).length, hand.wires);
+    assert.match(hand.body, /class="wire to-open"[^]*?stroke-dasharray="7 6"/);
+    assert.match(hand.body, /class="from"><span>PRD v2, What it is<\/span>/);
+    assert.match(hand.body, /class="word">Not doing/);
+    assert.doesNotMatch(hand.body, /class="word">(?:The idea|Decision)</);
+    assert.equal(draw(text, { png: second }).body, hand.body);
+    assert.deepEqual(fs.readFileSync(first), fs.readFileSync(second), "same map PNG bytes");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("hand keeps an explicit kind word on an idea or decision card", opts, () => {
+  const text = withLook(wide(2).replace("D0\n", "D0\n- label: Our idea\n")
+    .replace("D1\n", "D1\n- label: Our choice\n"), "hand");
+  const d = draw(text);
+  assert.equal(d.state, "ready", d.problems.join(" | "));
+  assert.match(d.body, /class="word">Our idea</);
+  assert.match(d.body, /class="word">Our choice</);
+});
+
+test("both looks give the same reader and drawing refusals", opts, () => {
+  const crossing = [
+    "# Cross", "- date: 2026-10-08",
+    "## Left", "### a1 | start | S", "A1", "### a2 | decision | S", "A2", "- when: Approved 1 Oct",
+    "## Right", "### b1 | decision | S", "B1", "- when: Approved 1 Oct", "### b2 | decision | S", "B2", "- when: Approved 1 Oct",
+    "## Links", "- a1 -> b2: down", "- a2 -> b1: up"
+  ].join("\n");
+  const cases = [
+    [wide(2).replace("2026-10-08", "2026-02-30"), /not a real day/],
+    [wide(3, "W".repeat(40)), /wider than its column/],
+    [wide(2) + ": " + "W".repeat(18), /no free place/],
+    [crossing, /crosses/]
+  ];
+  for (const [text, reason] of cases) {
+    const clean = draw(withLook(text, "clean"));
+    const hand = draw(withLook(text, "hand"));
+    assert.equal(clean.state, "refused");
+    assert.match(clean.problems.join(" "), reason);
+    assert.equal(hand.state, "refused");
+    assert.deepEqual(hand.problems, clean.problems);
+  }
+});
+
+test("hand refuses crowded arrowheads that the clean layout allows", opts, () => {
+  const lines = ["# Many links", "- date: 2026-10-08", "## Sources"];
+  for (let i = 0; i < 12; i++) lines.push(`### a${i} | start | S`, "A");
+  lines.push("## Result", "### b | decision | S", "B", "- when: Approved 1 Oct", "## Links");
+  for (let i = 0; i < 12; i++) lines.push(`- a${i} -> b`);
+  const text = lines.join("\n");
+  assert.equal(draw(text).state, "ready");
+  const hand = draw(withLook(text, "hand"));
+  assert.equal(hand.state, "refused");
+  assert.match(hand.problems.join(" "), /pen line "a\d+ -> b" touches "a\d+ -> b"/);
+});
+
+test("hand refuses each missing handwriting face by filename", opts, () => {
+  const text = withLook(wide(2), "hand");
+  for (const name of ["kalam-latin-400", "kalam-latin-700", "caveat-latin-500", "caveat-latin-700"]) {
+    const file = name + "-normal.woff2";
+    const d = draw(text, { prepare: (doc) => fs.unlinkSync(path.join(doc, "decisionflow/fonts", file)) });
+    assert.equal(d.state, "refused");
+    assert.ok(d.problems.some((p) => p.includes(file + " did not load")), d.problems.join(" | "));
+  }
+});
+
+test("cli print makes one sealed hand page and matching picture", opts, () => {
+  const { spawnSync } = require("node:child_process");
+  const { TEMPLATE, BROWSER } = require("./support/page.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-hand-print-"));
+  try {
+    const folder = path.join(dir, "shared", "hand");
+    fs.cpSync(TEMPLATE, folder, { recursive: true });
+    const text = model.share(example("cedar-clinic-overview-hand.md")).text;
+    fs.writeFileSync(path.join(folder, "map.md"), text);
+    const html = path.join(folder, "map.html");
+    fs.writeFileSync(html, fs.readFileSync(html, "utf8")
+      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b));
+    fs.writeFileSync(path.join(dir, "private-words.md"), "");
+    const cli = (...args) => spawnSync(process.execPath, [path.join(TEMPLATE, "decisionflow/cli.js"), ...args], { cwd: dir, encoding: "utf8" });
+    const print = cli("print", "shared/hand", BROWSER);
+    assert.equal(print.status, 0, print.stdout + print.stderr);
+    const d = draw(text);
+    assert.equal(d.state, "ready", d.problems.join(" | "));
+    assert.equal(d.banner, false);
+    const { pages, w, h } = pdfPages(fs.readFileSync(path.join(folder, "map.pdf")));
+    assert.equal(pages, 1);
+    assert.ok(Math.abs(w - d.size[0] * 0.75) <= 1.5 && Math.abs(h - d.size[1] * 0.75) <= 1.5);
+    const png = fs.readFileSync(path.join(folder, "map.png"));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], d.size.map((n) => n * 2));
+    assert.ok(fs.existsSync(path.join(folder, "map.seal")));
+    const check = cli("shared-check", ".");
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    assert.match(check.stdout, /1 with prints that match their seal/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

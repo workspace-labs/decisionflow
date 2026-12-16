@@ -68,7 +68,7 @@ function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "m
       size: (/data-size="(\d+)x(\d+)"/.exec(dom) || []).slice(1).map(Number),
       problems: [...body.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decode(m[1])),
       cards: [...body.matchAll(/<article class="card (\w+)" id="card-([a-z0-9-]+)"/g)].map((m) => ({ kind: m[1], id: m[2] })),
-      wires: (body.match(/<path [^>]*class="wire/g) || []).length,
+      wires: (body.match(/<(?:path|g) [^>]*class="wire(?: |")/g) || []).length,
       labels: [...body.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => decode(m[1])),
       banner: /class="banner"/.test(body),
       body,

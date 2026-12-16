@@ -18,7 +18,7 @@ private, then read line by line by the agent and by you before it goes anywhere.
 The skill is the folder [`skills/decisionflow/`](skills/decisionflow/): its instructions,
 [`SKILL.md`](skills/decisionflow/SKILL.md), and the page that draws a map. **Nothing to install.**
 
-**Version 0.1.0** · [how it was tested](TESTING.md)
+**Version 0.2.0** · [how it was tested](TESTING.md)
 
 ---
 
@@ -45,7 +45,13 @@ match its text cannot pass the check.
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
 on them (`so`, `needs a backend`, `waits for`).
 
-![A decisionflow map of a made-up clinic booking website: cards for each decision in four columns, joined by labelled lines](media/example-cedar-clinic-overview.png)
+**Clean** suits formal client documents. Leave the look line out or write `- look: clean` under the title.
+
+![Cedar Clinic decisions in the clean look, with four columns of cards joined by labelled lines](media/example-cedar-clinic-overview.png)
+
+**Hand** suits early thinking, workshops and posts. Write `- look: hand` under the title.
+
+![The same Cedar Clinic decisions on dotted notebook paper with pen lines and source tape](media/example-cedar-clinic-overview-hand.png)
 
 | Card | Means |
 |---|---|
@@ -145,5 +151,5 @@ this version.
 
 ## Made by
 
-Mohammad and his AI agents at [WorkSpace Labs](https://github.com/workspace-labs). The font is Plus Jakarta
-Sans (SIL Open Font License). MIT License.
+Mohammad and his AI agents at [WorkSpace Labs](https://github.com/workspace-labs). The fonts are Plus Jakarta
+Sans, Kalam and Caveat (SIL Open Font License). MIT License.

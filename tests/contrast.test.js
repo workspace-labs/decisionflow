@@ -35,3 +35,31 @@ test("every text colour reaches 4.5:1 where it is used", () => {
     assert.ok(r >= 4.5, `${what}: ${r.toFixed(2)}:1 (${fg} on ${bg})`);
   }
 });
+
+test("hand lettering reaches 4.5:1 on its paper, card, tape, highlight and privacy banner", () => {
+  const hand = fs.readFileSync(path.join(__dirname, "../skills/decisionflow/assets/template/decisionflow/hand.css"), "utf8");
+  const colours = Object.fromEntries([...hand.matchAll(/--hand-([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+  // The highlight over a dot is darker than the highlight over plain paper. The darkest tape
+  // layers (10% shading and 5% grain) over e7d8ae still leave each channel above cfc096.
+  const pairs = [
+    ["ink on paper", colours.ink, colours.paper],
+    ["ink over a dot", colours.ink, colours.dot],
+    ["ink on card", colours.ink, colours.card],
+    ["heading ink on the highlight over a dot", colours.ink, "#edd779"],
+    ["pencil on paper and link labels", colours.pencil, colours.paper],
+    ["pencil over a dot", colours.pencil, colours.dot],
+    ["pencil on card", colours.pencil, colours.card],
+    ["not doing", colours.red, colours.card],
+    ["changed", colours.green, colours.card],
+    ["still open and the question mark", colours["amber-text"], colours.card],
+    ["later", colours.purple, colours.card],
+    ["source on tape", colours["tape-ink"], colours.tape],
+    ["source at the tape's darkest grain", colours["tape-ink"], "#cfc096"],
+    ["Not for sharing", colours["banner-ink"], colours.banner]
+  ];
+  for (const [what, fg, bg] of pairs) {
+    assert.ok(fg && bg, "a colour is missing for: " + what);
+    const r = ratio(fg, bg);
+    assert.ok(r >= 4.5, `${what}: ${r.toFixed(2)}:1 (${fg} on ${bg})`);
+  }
+});

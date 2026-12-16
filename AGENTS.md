@@ -27,13 +27,13 @@ map reads well. After any change to the page, draw the three examples and look a
 ## Rules for this repository
 
 - Keep `skills/decisionflow/` clean: it is installed and uploaded as it is. No test files, no printed maps.
-- The look lives in `skills/decisionflow/assets/template/decisionflow/decisionflow.css`. It is the owner's:
-  never change the fonts, colours or card shapes without his yes. `tests/contrast.test.js` reads its colours.
+- The looks live in `decisionflow.css` and `hand.css` inside the template. They are the owner's. Get his yes
+  before changing fonts, colours or card shapes. `tests/contrast.test.js` reads their colours.
 - `cli.js` is the agents' command tool (check, print, share, shared-check); it calls `model.js` and, for
   `print`, the browser already on the computer.
 - `model.js` (reading, shared copies) and `layout.js` (the drawing checks as geometry) never touch the page
-  (no `document`), so Node can test them; only `render.js` does, and it sets every word with `textContent`,
-  never as markup.
+  (no `document`), so Node can test them. `render.js` sets every word as text. `hand.js` draws the pen marks
+  and routes hand links.
 - The rules in `references/map-format.md`, `model.js` and the tests must agree. Change all three together.
 - Every change after 0.1.0 bumps `VERSION` in `model.js` and adds a dated `CHANGELOG.md` entry.
 - After a change, rebuild `dist/decisionflow.zip` (command in `README.md`).

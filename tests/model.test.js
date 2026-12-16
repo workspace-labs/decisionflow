@@ -71,6 +71,17 @@ test("the heading: title first, a real date, no unknown or repeated lines", () =
   refused(map({ head: "- copy: public" }), "takes only \"shared\"");
 });
 
+test("look is optional, takes clean or hand, and is refused by line if invalid or repeated", () => {
+  assert.equal(ok(map()).look, "clean");
+  assert.equal(ok(map({ head: "- look: clean" })).look, "clean");
+  assert.equal(ok(map({ head: "- look: hand" })).look, "hand");
+  for (const value of ["Hand", "plain", "hand drawn"])
+    assert.deepEqual(refused(map({ head: "- look: " + value })), ['Line 3: "- look:" takes only "hand" or "clean".']);
+  assert.match(refused(map({ head: "- look:" }))[0], /^Line 3: "- look:" is empty/);
+  for (const first of ["- look: clean", "- look: hand", "- look: plain", "- look:"])
+    assert.ok(refused(map({ head: first + "\n- look: hand" })).includes('Line 4: "- look:" is written twice.'));
+});
+
 test("card lines: three parts, a real kind, an id, a source and a title", () => {
   refused(map({ cards: ["### a | start", "T"] }), "has 2");
   refused(map({ cards: ["### a | start | PRD | v1", "T"] }), "has 4");
@@ -251,6 +262,23 @@ test("share() removes every private card and every link that touches one, and no
   assert.equal(again.text, null, "a refused shared copy still returned text to write");
   assert.ok(again.problems.some((p) => p.includes("\"trd\" has no link")));
   assert.equal(model.share("# Broken").text, null);                 // a map with problems is not shared at all
+});
+
+test("the hand overview differs only by its look and share() keeps either look line as written", () => {
+  const owner = example("cedar-clinic-overview.md");
+  const hand = example("cedar-clinic-overview-hand.md");
+  const date = "- date: 2026-10-10";
+  assert.equal(hand, owner.replace(date, date + "\n- look: hand"));
+  assert.equal(ok(hand).look, "hand");
+  const expected = example("cedar-clinic-overview-shared.md");
+  for (const look of ["hand", "clean"]) {
+    const line = "- look:\t " + look + "  ";
+    const shared = model.share(owner.replace(date, line + "\n" + date));
+    assert.deepEqual(shared.problems, []);
+    assert.deepEqual(shared.removed, ["keys"]);
+    assert.equal(shared.text, expected.replace(date, line + "\n" + date));
+    assert.equal(ok(shared.text).look, look);
+  }
 });
 
 test("share() refuses a shared copy that still holds a listed private word, anywhere, naming the line", () => {

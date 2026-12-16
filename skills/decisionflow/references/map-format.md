@@ -58,6 +58,8 @@ The first line that is not blank is the title: `# <title>`, up to 80 characters.
   the title. A map that leaves decisions out without this line is not honest.
 - `- by:` who made it, up to 60 characters.
 - `- copy: shared` marks the copy made for sharing (see below).
+- `- look: clean` or `- look: hand` chooses the drawing style. Leave the line out for clean. A shared copy
+  keeps the look line as written.
 
 ## Columns
 
@@ -105,8 +107,9 @@ Then, in any order:
   once and reopened, refused on any other. Write one `- was:` line per earlier value, oldest first, up to 20.
   A later change adds a line; it never replaces one. When a decision is reopened, its last approved value
   becomes a `- was:` line before the title turns into the open question.
-- `- label:` the small word at the card's top left, up to 30 characters. Without it the kind's word is used
-  (`The idea`, `Decision`, `Changed`, `Not doing`, `Later`, `Still open`).
+- `- label:` the small word above the card's title, up to 30 characters. Without it the kind's word is
+  used (`The idea`, `Decision`, `Changed`, `Not doing`, `Later`, `Still open`). The hand look leaves
+  the idea and decision words off those cards unless you supply a label. The key shows all six kinds.
 - `- see:` where the decision is shown in another picture, up to 60 characters (`frameflow, screen 6`).
 - `- alone:` why the card has no link, up to 80 characters ("The PRD lists it without a reason or a link").
   Only when the documents name no connection at all and the owner confirms it. A connection that leads to
@@ -150,6 +153,8 @@ then checks what it drew, and refuses the map, naming the lines, when:
 - a label has no place on its line where it covers nothing (no card, line, label or edge).
 
 So a map can pass every rule above and still be refused once drawn: the page has the last word.
+The hand look must pass the original drawing checks and its own. Its larger writing, source tape, pen
+curves and arrowheads can need extra room, so a clean map may still be refused in hand with the line named.
 
 ## The page's other checks
 

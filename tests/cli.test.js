@@ -300,3 +300,56 @@ test("round 12: a shared/ that cannot be looked at is never taken for no shared/
     assert.equal(p.run("shared-check", p.dir).code, 0);
   } finally { p.done(); }
 });
+
+test("shared-check accepts a new hand map beside a 0.1.0 clean folder", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    const clean = example("cedar-clinic-overview-shared.md")
+      .replace(/^- about: .*$/m, '- about: A card may mention <link rel="stylesheet" href="decisionflow/hand.css"> as text.');
+    const hand = clean.replace(/^(# .+)$/m, "$1\n- look: hand");
+    p.put("shared/hand", hand);
+    p.put("shared/legacy", clean);
+    const legacy = path.join(p.dir, "shared/legacy");
+    const html = fs.readFileSync(path.join(legacy, "map.html"), "utf8")
+      .replace(/^<(?:link|script) [^\n]*(?:hand\.css|hand\.js|rough\.js).*\n/gm, "");
+    fs.writeFileSync(path.join(legacy, "map.html"), html);
+    const oldPageFiles = ["cli.js", "decisionflow.css", "layout.js", "model.js", "render.js", "fonts"];
+    for (const file of fs.readdirSync(path.join(legacy, "decisionflow"))) {
+      if (!oldPageFiles.includes(file)) fs.unlinkSync(path.join(legacy, "decisionflow", file));
+    }
+    const fonts = path.join(legacy, "decisionflow/fonts");
+    for (const file of fs.readdirSync(fonts)) {
+      if (!file.includes("PlusJakartaSans")) fs.unlinkSync(path.join(fonts, file));
+    }
+    const accepted = p.run("shared-check", ".");
+    assert.equal(accepted.code, 0, accepted.out);
+    assert.match(accepted.out, /2 shared map\(s\) read and checked/);
+    const legacyPrint = p.run("print", "shared/legacy", "missing-browser");
+    assert.match(legacyPrint.out, /No browser at missing-browser/);
+
+    // A look line requires the new page even when it explicitly chooses the clean default.
+    const explicit = clean.replace(/^(# .+)$/m, "$1\n- look:\tclean  ");
+    p.write("shared/legacy/map.md", explicit);
+    p.write("shared/legacy/map.html", html.replace(clean, explicit));
+    const refused = p.run("shared-check", ".");
+    assert.equal(refused.code, 1, refused.out);
+    assert.match(refused.out, /shared\/legacy: .*map\.html does not reference decisionflow\/hand\.css/);
+    assert.doesNotMatch(refused.out, /shared\/hand/);
+  } finally { p.done(); }
+});
+
+test("the new page needs its hand assets for shared-check and print", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/current", example("cedar-clinic-overview-shared.md"));
+    const font = "decisionflow/fonts/caveat-latin-700-normal.woff2";
+    fs.unlinkSync(path.join(p.dir, "shared/current", font));
+    for (const args of [["shared-check", "."], ["print", "shared/current", "missing-browser"]]) {
+      const r = p.run(...args);
+      assert.equal(r.code, 1, r.out);
+      assert.ok(r.out.includes(font + " is missing."), r.out);
+    }
+  } finally { p.done(); }
+});

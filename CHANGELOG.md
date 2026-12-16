@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0] - 2026-12-16
+
+- Adds `- look: hand` for notebook-paper maps with rough pen lines and textured source tape.
+  Omit the line or use `- look: clean` for the original style.
+- Keeps the original drawing checks and checks the actual pen curves and arrowheads for contact.
+- Bundles Rough.js 4.6.6 (the published `roughjs` package, MIT) and Latin WOFF2 faces from
+  `@fontsource/kalam@5.2.8` (400, 700) and `@fontsource/caveat@5.2.8` (500, 700), both SIL OFL 1.1.
+  The page loads them from its own folder.
+
 ## [0.1.0] - 2026-12-16
 
 First version.

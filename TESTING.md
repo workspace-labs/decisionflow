@@ -1,5 +1,29 @@
 # How decisionflow was tested
 
+## 0.2.0, 16 December 2026
+
+Builder run on macOS 27.2.1, Node.js 22.14.0 and headless Chrome 159. The exact 0.1.0 starting
+commit passed 72 tests. This version adds 12 tests and keeps those 72 cases.
+
+- **Reader and sharing (2).** Missing, explicit clean and hand, bad, empty and repeated look values.
+  The shared copy keeps the exact look line, including its spacing, when a private card is removed.
+- **Shared folders and print inputs (2).** Existing clean folders still count as complete. The new
+  template requires the hand assets, and a page missing those references cannot serve a hand map.
+- **Pen clearance (1).** The smooth curve clears a box that the actual cubic's stroke touches. The test
+  checks its width, label avoidance, another stroke and a clear case.
+- **Contrast (1).** Fourteen hand text and background pairs, including pencil on the grid dots, the
+  darkest tape texture under its text, and the orange, purple, green and red card lettering.
+- **Browser (6).** Explicit and default clean match. The hand and clean Cedar maps have the same cards
+  and links. Separate opens of the hand map yield identical SVG markup and PNG bytes. Custom labels work
+  on idea and decision cards. Both looks refuse the same bad date, wide heading, wide label and crossed
+  links. Crowded hand arrowheads cause a refusal even when clean draws. Each missing hand font is named.
+  The hand print has one PDF page at the map's size, a picture at twice the map's size and a seal the
+  shared check accepts.
+
+The builder inspected all three original pictures plus the hand overview PNG and the rendered PDF.
+The PDF retained the tape's torn ends, shine, grain and soft shadow. Other browser engines and operating
+systems are outside this run.
+
 ## 0.1.0, 16 December 2026
 
 ### The reviews

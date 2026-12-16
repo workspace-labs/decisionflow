@@ -67,7 +67,12 @@ date) and its links with their labels. Mark every reason or link the documents d
 suggestion**. For every card that would stand without a link, say why: the documents name no connection
 (it gets `- alone:` with that reason), or its connection is on another document's map (bring that card onto
 this map as a visitor, its `from` naming the other document; never `- alone:` for a connection you know).
-Ask which cards are private. Wait for a yes. Change what the owner corrects and show it again.
+Ask which cards are private. The first time you prepare maps for the owner, ask which look they want.
+Suggest **clean** for formal
+client documents and **hand** for early thinking, workshops and posts. Write the choice as `- look: clean`
+or `- look: hand` under the title in each text copy. On a refresh, keep the map's look unless the owner
+changes it. A text copy without a look line uses clean. Wait for a yes. Change what the owner corrects
+and show it again.
 
 **The moment the owner marks a card private** (here, in step 9, or anywhere else), and before anything
 else:
@@ -216,5 +221,5 @@ the shared copy with its links.
 |---|---|
 | [references/map-format.md](references/map-format.md) | the exact shape of a text copy, every rule the page checks |
 | [references/print.md](references/print.md) | PDF and picture commands for Chrome and Edge on Mac, Windows and Linux |
-| `assets/template/map.html` + `assets/template/decisionflow/` | the page that draws a map: the reader (`model.js`, also makes shared copies), the drawing checks (`layout.js`), the drawing (`render.js`), the style and the fonts (SIL Open Font License) |
-| `examples/` | Cedar Clinic, a made-up booking website: a whole-project map with one private card, its shared copy, and a PRD map |
+| `assets/template/map.html` + `assets/template/decisionflow/` | the page, reader, drawing checks, both looks and their bundled fonts and pen drawing library |
+| `examples/` | Cedar Clinic, a made-up booking website: a whole-project map in both looks, its shared copy, and a PRD map |

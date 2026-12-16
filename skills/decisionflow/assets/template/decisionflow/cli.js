@@ -33,11 +33,21 @@ const USAGE = ["Use one of:",
 const PAGE_FILES = ["decisionflow/model.js", "decisionflow/layout.js", "decisionflow/render.js", "decisionflow/decisionflow.css",
   "decisionflow/fonts/PlusJakartaSans-Regular.ttf", "decisionflow/fonts/PlusJakartaSans-SemiBold.ttf",
   "decisionflow/fonts/PlusJakartaSans-Bold.ttf", "decisionflow/fonts/PlusJakartaSans-ExtraBold.ttf"];
+const HAND_REFERENCES = [
+  ["decisionflow/hand.css", '<link rel="stylesheet" href="decisionflow/hand.css">'],
+  ["decisionflow/rough.js", '<script src="decisionflow/rough.js"></script>'],
+  ["decisionflow/hand.js", '<script src="decisionflow/hand.js"></script>']
+];
+const HAND_PAGE_FILES = HAND_REFERENCES.map(([file]) => file).concat([
+  "decisionflow/LICENSE-roughjs.txt", "decisionflow/fonts/OFL-Kalam.txt", "decisionflow/fonts/OFL-Caveat.txt",
+  "decisionflow/fonts/kalam-latin-400-normal.woff2", "decisionflow/fonts/kalam-latin-700-normal.woff2",
+  "decisionflow/fonts/caveat-latin-500-normal.woff2", "decisionflow/fonts/caveat-latin-700-normal.woff2"
+]);
 // Everything a shared map folder may hold, and nothing else: an old print under another name, a note, a copy,
 // anything the check has not accounted for, keeps the folder from passing.
 const ALLOWED_DIRS = new Set(["decisionflow", "decisionflow/fonts"]);
 const ALLOWED = new Set(["map.md", "map.html", "map.pdf", "map.png", "map.seal",
-  "decisionflow/cli.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES));
+  "decisionflow/cli.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES, HAND_PAGE_FILES));
 function everything(folder, base) {
   const out = [];
   for (const name of fs.readdirSync(folder).sort()) {
@@ -69,9 +79,20 @@ function sha(f) { return crypto.createHash("sha256").update(fs.readFileSync(f)).
 
 // The text the page carries: everything between its two "map" script lines, without the one line break the
 // template puts after the opening line (the page drops it too). null if the page has no such block.
+const MAP_SCRIPT = /<script type="text\/markdown" id="map">\r?\n([\s\S]*?)<\/script>/;
 function embedded(html) {
-  const m = /<script type="text\/markdown" id="map">\r?\n([\s\S]*?)<\/script>/.exec(html);
+  const m = MAP_SCRIPT.exec(html);
   return m ? m[1] : null;
+}
+
+// A 0.1.0 page without a look line remains a complete clean map. An explicit look requires the newer
+// template, as does a page that references any of its new files outside the embedded text.
+function handPageProblems(html, md, hasFile) {
+  const page = html.replace(MAP_SCRIPT, "");
+  const absent = HAND_REFERENCES.filter(([, tag]) => !page.includes(tag));
+  if (absent.length === HAND_REFERENCES.length && !/^- look:[ \t]+(?:hand|clean)[ \t]*$/m.test(md)) return [];
+  return absent.map(([file]) => "map.html does not reference " + file + ". Copy the current template again.")
+    .concat(HAND_PAGE_FILES.filter((file) => !hasFile(file)).map((file) => file + " is missing."));
 }
 
 // What is wrong with a map folder as a complete set: its text, its page carrying exactly that text, its page
@@ -93,9 +114,12 @@ function setProblems(folder, label) {
   // Without its text and its page there is nothing more to compare; otherwise every other problem is named too.
   if (kind(path.join(folder, "map.md")) !== "file" || kind(path.join(folder, "map.html")) !== "file") return p;
   const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
-  const carried = embedded(fs.readFileSync(path.join(folder, "map.html"), "utf8"));
+  const html = fs.readFileSync(path.join(folder, "map.html"), "utf8");
+  const carried = embedded(html);
   if (carried === null) p.push(label + ": map.html has no map text in it.");
   else if (carried !== md) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
+  for (const problem of handPageProblems(html, md, (file) => kind(path.join(folder, file)) !== null))
+    p.push(label + ": not a complete set, " + problem);
   // Prints and seal: anything at these names counts as there (a broken link, a folder), and is judged.
   const prints = ["map.pdf", "map.png"].filter((f) => kind(path.join(folder, f)) !== null);
   const sealFile = path.join(folder, "map.seal");
@@ -152,7 +176,10 @@ function print(args) {
   for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
     if (!isFile(path.join(folder, part))) { out(["Not a complete map folder: " + part + " is missing."]); return 1; }
   const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
-  if (embedded(fs.readFileSync(path.join(folder, "map.html"), "utf8")) !== md) { out(["map.html does not carry exactly map.md. Paste it again first."]); return 1; }
+  const html = fs.readFileSync(path.join(folder, "map.html"), "utf8");
+  if (embedded(html) !== md) { out(["map.html does not carry exactly map.md. Paste it again first."]); return 1; }
+  const handProblems = handPageProblems(html, md, (file) => isFile(path.join(folder, file)));
+  if (handProblems.length) { out(handProblems.map((problem) => "Not a complete map folder: " + problem)); return 1; }
   const b = browser(args[1]);
   if (!b) { out([args[1] ? "No browser at " + args[1] + "." : "No Chrome or Edge found. Give its path as the last argument."]); return 1; }
   const url = "file://" + (folder.startsWith("/") ? "" : "/") + path.join(folder, "map.html").split(path.sep).join("/").split("/").map(encodeURIComponent).join("/").replace(/^\/?([A-Za-z])%3A/, "/$1:");
