@@ -1,6 +1,6 @@
 ---
 name: decisionflow
-description: "Use when someone wants a decision map of a software project: every decision the project has made, each as a card, joined by lines that say how one decision led to the next, with what was changed, what is not being done, what comes later and what is still open. One map for the whole project and one per document (meetings, requirements, technical choices, IT rules, design, ADRs). Also when asked to update a decision map after a new approval or change, or to make a copy safe to share. Not for screens or user flows (frameflow), code structure (code-diagram), how a process runs (workflow-project), a project description (introflow), or writing the documents themselves (project-docs)."
+description: "Use when someone wants a decision map of a software project: every decision the project has made, each as a card, joined by lines that say how one decision led to the next, with what was changed, what is not being done, what comes later and what is still open. One map for the whole project and one per document (meetings, requirements, technical choices, IT rules, design, ADRs). Also when asked to update a decision map after a new approval or change, or to make the copy that is shared. Not for screens or user flows (frameflow), code structure (code-diagram), how a process runs (workflow-project), a project description (introflow), or writing the documents themselves (project-docs)."
 ---
 
 # decisionflow
@@ -28,12 +28,14 @@ A card may point to them with `- see:`. Never redraw their pictures here.
    the documents, or the owner confirms them when you show the list. If two documents disagree, ask the
    owner; do not choose.
 3. **History stays.** An approved change makes the card `changed` and adds a `- was:` line with the old value
-   and its date; earlier `- was:` lines stay. A reopened decision becomes `open` and keeps its `- was:` lines.
-   A card's id never changes, and an update never adds a second card for the same decision.
+   and the day it ended; earlier `- was:` lines stay. A reopened decision becomes `open`: first its last
+   approved value becomes a `- was:` line, then the title becomes the open question. A card's id never
+   changes, and an update never adds a second card for the same decision.
 4. **Private stays private.** Ask the owner which cards are private before any copy is shared. A shared copy
    is a separate file without those cards (see Share).
 5. **Clean or refused.** If the page refuses a map, fix the text copy (move cards, shorten labels, split the
-   map). Never leave out a decision or invent a link to make it draw.
+   map). Never leave out a decision or invent a link to make it draw. A card the documents link to nothing
+   gets `- alone:` with the reason, once the owner confirms it.
 
 ## Steps
 
@@ -71,15 +73,21 @@ Write `docs/decision-maps/<name>.md` in the exact shape of
 the order the documents come in. Inside a column, order cards so that linked cards sit side by side, and
 lines between two columns do not cross.
 
-### 6. Draw it
+### 6. Check, then draw
 
-Copy this skill's `assets/template/` folder into `docs/decision-maps/` (once: `map.html` and the
-`decisionflow/` folder), save `map.html` as `<name>.html` next to the text copy, and paste the text copy
-between its two `map` script lines. Do not change anything else in the page, its script or its style.
-Open the page in a browser. It either draws the map or lists numbered problems: fix the text copy and paste
-it again until it draws. A browser-free agent can check the rules first with Node:
-`node -e "const m=require('<path>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('<map>.md','utf8')).problems)"`.
-The page still has the last word: it also checks what it drew.
+**Check the text copy before writing any page.** With Node:
+`node -e "const m=require('<path>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('<map>.md','utf8')).problems)"`
+must print `[]`. Without Node, read it against map-format.md, and at least search it for `<!--` and
+`</script` (in any letter case): the page cannot carry them, so they are never pasted.
+
+Then copy this skill's `assets/template/decisionflow/` folder into `docs/decision-maps/` (once), copy
+`assets/template/map.html` to `docs/decision-maps/<name>.html`, and paste the text copy between its two `map`
+script lines. Change nothing else in the page, its script or its style. Open the page in a browser. It draws
+the map, or lists numbered problems: fix the text copy, check it again, and paste it again until it draws.
+The page has the last word: it also checks what it drew.
+
+**If a fix changes what the owner saw** (a card, a reason, a link or its meaning, not only its place), show
+the owner that change and wait for a yes before drawing it.
 
 ### 7. Print, if asked
 
@@ -89,17 +97,29 @@ Look at the result before handing it over: every card, line and label must be th
 ### 8. Share
 
 Never share a page, text copy, PDF or picture that holds a private card: the page shows **Not for sharing**
-across its top. To share, make the shared copy: `docs/decision-maps/shared/<name>.md`, the same text without
-the private cards and every link that touches them, with `- copy: shared` under the title; draw and print it
-the same way. Then read every card left in it for a private fact repeated in a card that is not private, and
-ask the owner to look before anything is published.
+across its top, and the owner's files stay on the owner's computer.
+
+1. **Make the shared copy from the owner's copy, every time** (never edit an old shared copy). With Node:
+   `node -e "const m=require('<path>/decisionflow/model.js');const r=m.share(require('fs').readFileSync('<map>.md','utf8'));console.log(r.problems,r.removed);require('fs').writeFileSync('shared/<map>.md',r.text)"`.
+   Without Node, copy the text and delete each card marked `- private: yes` (its `###` line down to the next
+   card or column) and every link line that names its id, then add `- copy: shared` under the date.
+2. **Read every line of the shared copy for private facts**, not only the cards: the title, `about`,
+   `selection`, `by`, each column heading, every card's title, `from`, `why`, `was`, `see`, `alone` and
+   label, and every link's label. For each private card removed, note its distinctive words (names, numbers,
+   places, keys) and search the shared copy for each. Tell the owner what you found.
+3. `docs/decision-maps/shared/` is a folder that stands alone: copy the `decisionflow/` folder into it too,
+   and make `shared/<name>.html` from `map.html` there, so it draws without anything from the owner's folder.
+   Draw and print it the same way (steps 6 and 7).
+4. Show the owner the shared page and wait for a yes before anything is published.
 
 ### 9. Keep it current
 
 There is no automatic update in this version: refresh the maps when the owner asks, or offer to after a
 document is approved or changed. Re-read the documents, then show the owner what changes on each map (cards
-added, changed, reopened; links added), and wait for a yes before writing. Keep every id and every `- was:`
-line; add, never rewrite history. Redraw the shared copies too.
+added, changed, reopened; history lines added; links added or removed), and ask again which cards are private.
+Wait for a yes before writing. Keep every id and every `- was:` line; add, never rewrite history. Until the yes,
+the maps already there stay as they are. Then make every shared copy again from the new owner's copy (step 8,
+all four parts): a card that became private leaves the shared copy with its links.
 
 ## Files
 
@@ -107,5 +127,5 @@ line; add, never rewrite history. Redraw the shared copies too.
 |---|---|
 | [references/map-format.md](references/map-format.md) | the exact shape of a text copy, every rule the page checks |
 | [references/print.md](references/print.md) | PDF and picture commands for Chrome and Edge on Mac, Windows and Linux |
-| `assets/template/map.html` + `assets/template/decisionflow/` | the page that draws a map: reader, drawing, style and fonts (SIL Open Font License) |
+| `assets/template/map.html` + `assets/template/decisionflow/` | the page that draws a map: the reader (`model.js`, also makes shared copies), the drawing checks (`layout.js`), the drawing (`render.js`), the style and the fonts (SIL Open Font License) |
 | `examples/` | Cedar Clinic, a made-up booking website: a whole-project map with one private card, its shared copy, and a PRD map |

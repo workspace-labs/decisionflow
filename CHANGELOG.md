@@ -13,4 +13,6 @@ First version.
 - Private cards stay in the owner's copy, marked Not for sharing; a separate shared copy is refused if a
   private card is still in it.
 - Prints one PDF page the size of the map, or a picture, with Chrome or Edge.
+- A card the documents link to nothing says so (`- alone:`), instead of an invented line.
+- `share()` in `model.js` makes the shared copy exactly; a missing font or a too-wide heading is refused.
 - Examples: Cedar Clinic, a made-up booking website (whole project, its shared copy, and the PRD).

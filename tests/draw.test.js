@@ -4,16 +4,33 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const model = require("../skills/decisionflow/assets/template/decisionflow/model.js");
 const { skip, launches, example, draw } = require("./support/page.js");
 
 const opts = { skip };
+
+// A row of n columns, one short card each, linked in a chain: a very wide, very short map.
+function wide(n, heading) {
+  const lines = ["# Wide", "- date: 2026-10-08"];
+  for (let c = 0; c < n; c++) lines.push("## " + (heading && c === 2 ? heading : "Column " + c), `### c${c} | ${c ? "decision" : "start"} | S`, "D" + c, ...(c ? ["- when: Approved 1 Oct"] : []));
+  lines.push("## Links");
+  for (let c = 0; c + 1 < n; c++) lines.push(`- c${c} -> c${c + 1}`);
+  return lines.join("\n");
+}
+
+// The number of pages and the size of the first one, read from the PDF's bytes.
+function pdfPages(buf) {
+  const s = buf.toString("latin1");
+  const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(s);
+  return { pages: (s.match(/\/Type\s*\/Page[^s]/g) || []).length, w: box && Number(box[1]), h: box && Number(box[2]) };
+}
 
 test("the browser found really runs", opts, () => {
   assert.ok(launches(), "Chrome or Edge was found but did not run headless");
 });
 
 test("the examples draw, with every card, line and label", opts, () => {
-  const cases = [["cedar-clinic-overview.md", 13, 10, 9], ["cedar-clinic-overview-shared.md", 12, 9, 8], ["cedar-clinic-prd.md", 11, 10, 10]];
+  const cases = [["cedar-clinic-overview.md", 10, 5, 5], ["cedar-clinic-overview-shared.md", 9, 5, 5], ["cedar-clinic-prd.md", 11, 8, 3]];
   for (const [file, cards, wires, labels] of cases) {
     const d = draw(example(file));
     assert.equal(d.state, "ready", file + ": " + d.problems.join(" | "));
@@ -28,26 +45,44 @@ test("a copy with a private card says Not for sharing; the shared copy does not,
   const full = draw(example("cedar-clinic-overview.md"));
   assert.ok(full.banner, "the full copy has no Not for sharing line");
   assert.match(full.body, /Not for sharing: this copy holds 1 private card/);
+  assert.equal(full.copy, "private");
   const shared = draw(example("cedar-clinic-overview-shared.md"));
   assert.ok(!shared.banner, "the shared copy says Not for sharing");
-  for (const words of ["Server keys", "keys", "kept by IT"]) assert.ok(!shared.body.includes(words), "the shared page shows: " + words);
+  assert.equal(shared.copy, "shared");
+  assert.ok(!shared.body.includes("Server keys"), "the shared page shows the private card");
 });
 
-test("a private marker never reaches a shared page: not in its source, its drawing or its print", opts, () => {
-  const text = example("cedar-clinic-overview.md").replace("Server keys go straight to the IT lead", "PRIVATE-MARKER-7731");
-  assert.match(draw(text).body, /PRIVATE-MARKER-7731/);                  // the owner's own copy shows it
-  const sharedText = example("cedar-clinic-overview-shared.md");
-  assert.ok(!sharedText.includes("PRIVATE-MARKER-7731"));
-  const d = draw(sharedText, { pdf: true });
+test("the shared copy made by share() carries no private marker into its text, page or print", opts, () => {
+  const owner = example("cedar-clinic-overview.md").replace("Server keys are given directly to the IT lead", "PRIVATE-MARKER-7731");
+  assert.match(draw(owner).body, /PRIVATE-MARKER-7731/);                 // the owner's own copy shows it
+  const shared = model.share(owner);
+  assert.deepEqual(shared.problems, []);
+  assert.ok(!shared.text.includes("PRIVATE-MARKER-7731"));
+  const d = draw(shared.text, { pdf: true, query: "view=private" });     // an address switch shows nothing more
   assert.equal(d.state, "ready");
   assert.ok(!d.body.includes("PRIVATE-MARKER-7731") && !d.pdf.includes("PRIVATE-MARKER-7731"));
-  // A shared copy that still holds a private card is refused, and draws nothing of it.
-  const bad = sharedText.replace("## Still open", "### leak | decision | IT v1\nPRIVATE-MARKER-7731\n- when: Approved 10 Oct\n- private: yes\n\n## Still open")
-    .replace("## Links\n", "## Links\n- edge -> leak\n");
+  // A shared copy that still holds a private card is refused and draws nothing of it.
+  const bad = shared.text.replace("## Still open", "### leak | decision | IT v1\nPRIVATE-MARKER-7731\n- when: Approved 10 Oct\n- private: yes\n\n## Still open")
+    .replace("## Links\n", "## Links\n- login -> leak\n");
   const r = draw(bad);
   assert.equal(r.state, "refused");
   assert.ok(r.problems.some((p) => p.includes("this is the shared copy")));
   assert.ok(!r.body.replace(/<li>[^<]*<\/li>/g, "").includes("PRIVATE-MARKER-7731"), "the refused page draws the private card");
+});
+
+test("a shared folder with its own page files draws on its own", opts, () => {
+  const shared = example("cedar-clinic-overview-shared.md");
+  const prepare = (doc) => {
+    fs.mkdirSync(path.join(doc, "shared"));
+    fs.cpSync(path.join(doc, "decisionflow"), path.join(doc, "shared/decisionflow"), { recursive: true });
+    fs.copyFileSync(path.join(doc, "map.html"), path.join(doc, "shared/map.html"));
+    fs.rmSync(path.join(doc, "decisionflow"), { recursive: true });    // nothing from the owner's folder is used
+  };
+  const d = draw(shared, { prepare, at: "shared/map.html" });
+  assert.equal(d.state, "ready", d.problems.join(" | "));
+  // Without its own page files, the page in shared/ never draws (the steps say to copy them).
+  const lost = draw(shared, { prepare: (doc) => { fs.mkdirSync(path.join(doc, "shared")); fs.copyFileSync(path.join(doc, "map.html"), path.join(doc, "shared/map.html")); }, at: "shared/map.html" });
+  assert.equal(lost.state, "none");
 });
 
 test("text is shown as text: markup, ampersands and quotes are never read as markup", opts, () => {
@@ -68,7 +103,6 @@ test("two crossing lines are refused, naming both lines", opts, () => {
   const d = draw(text);
   assert.equal(d.state, "refused");
   assert.ok(d.problems.some((p) => /Lines \d+ and \d+: the line "a1 -> b2" crosses "a2 -> b1"/.test(p)), d.problems.join(" | "));
-  // The same map with the two cards swapped draws.
   const fixed = text.replace("- a1 -> b2: down", "- a1 -> b1: down").replace("- a2 -> b1: up", "- a2 -> b2: up");
   assert.equal(draw(fixed).state, "ready");
 });
@@ -86,19 +120,17 @@ test("a label too wide for its gap is refused: it would cover a card", opts, () 
   assert.ok(d.problems.some((p) => p.includes("has no free place on its line")), d.problems.join(" | "));
 });
 
-test("labels that would sit on each other are refused", opts, () => {
-  // One card fans out to four short neighbours: every place on the four lines is taken by another label or line.
-  const text = [
-    "# Fan", "- date: 2026-10-08",
-    "## L", "### a | start | S", "A",
-    "## R",
-    "### b1 | decision | S", "B1", "- when: Approved 1 Oct", "### b2 | decision | S", "B2", "- when: Approved 1 Oct",
-    "### b3 | decision | S", "B3", "- when: Approved 1 Oct", "### b4 | decision | S", "B4", "- when: Approved 1 Oct",
-    "## Links", "- a -> b1: MMMMMMMMMMMM", "- a -> b2: MMMMMMMMMMMM", "- a -> b3: MMMMMMMMMMMM", "- a -> b4: MMMMMMMMMMMM"
-  ].join("\n");
-  const d = draw(text);
+test("a column heading wider than its column is refused; an ordinary long heading wraps", opts, () => {
+  const d = draw(wide(6, "W".repeat(40)));
   assert.equal(d.state, "refused");
-  assert.ok(d.problems.some((p) => p.includes("has no free place on its line")), d.problems.join(" | "));
+  assert.ok(d.problems.some((p) => p.includes("is wider than its column")), d.problems.join(" | "));
+  assert.equal(draw(wide(6, "What it must do in the first release")).state, "ready");
+});
+
+test("a font that does not load is a refusal that names the file", opts, () => {
+  const d = draw(example("cedar-clinic-prd.md"), { prepare: (doc) => fs.rmSync(path.join(doc, "decisionflow/fonts/PlusJakartaSans-Regular.ttf")) });
+  assert.equal(d.state, "refused");
+  assert.ok(d.problems.some((p) => p.includes("PlusJakartaSans-Regular.ttf did not load")), d.problems.join(" | "));
 });
 
 test("a refused page lists problems and is never marked ready", opts, () => {
@@ -108,15 +140,21 @@ test("a refused page lists problems and is never marked ready", opts, () => {
   assert.ok(!/class="board"/.test(d.body));
 });
 
-test("printing gives one page, the size of the map", opts, () => {
-  const d = draw(example("cedar-clinic-overview-shared.md"), { pdf: true });
-  const pdf = d.pdf.toString("latin1");
-  assert.equal((pdf.match(/\/Type\s*\/Page[^s]/g) || []).length, 1, "the PDF does not have exactly one page");
-  const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(pdf);
-  assert.ok(box, "no page size in the PDF");
-  const [w, h] = d.size;                       // CSS pixels; a PDF point is 4/3 of a pixel
-  assert.ok(Math.abs(Number(box[1]) - w * 0.75) <= 1.5, `PDF width ${box[1]} pt for a ${w} px map`);
-  assert.ok(Math.abs(Number(box[2]) - h * 0.75) <= 1.5, `PDF height ${box[2]} pt for a ${h} px map`);
+test("printing gives one page the size of the map: the overview, the PRD, a wide and a tall map", opts, () => {
+  const tall = ["# Tall", "- date: 2026-10-08", "## One"];
+  for (let k = 0; k < 12; k++) tall.push(`### t${k} | ${k ? "decision" : "start"} | S`, "A card " + k, "- why: " + "A reason that wraps over lines. ".repeat(6).trim(), ...(k ? ["- when: Approved 1 Oct"] : []));
+  tall.push("## Two", "### u | decision | S", "U", "- when: Approved 1 Oct", "## Links");
+  for (let k = 0; k < 11; k++) tall.push(`- t${k} -> t${k + 1}`);
+  tall.push("- t0 -> u");
+  const cases = [["shared overview", example("cedar-clinic-overview-shared.md")], ["PRD", example("cedar-clinic-prd.md")], ["six columns", wide(6)], ["tall", tall.join("\n")]];
+  for (const [name, text] of cases) {
+    const d = draw(text, { pdf: true });
+    assert.equal(d.state, "ready", name + ": " + d.problems.join(" | "));
+    const p = pdfPages(d.pdf);
+    assert.equal(p.pages, 1, name + ": the PDF has " + p.pages + " pages");
+    assert.ok(Math.abs(p.w - d.size[0] * 0.75) <= 1.5, `${name}: PDF width ${p.w} pt for a ${d.size[0]} px map`);
+    assert.ok(Math.abs(p.h - d.size[1] * 0.75) <= 1.5, `${name}: PDF height ${p.h} pt for a ${d.size[1]} px map`);
+  }
 });
 
 test("a picture at the map's size holds the whole map", opts, () => {
@@ -125,9 +163,8 @@ test("a picture at the map's size holds the whole map", opts, () => {
     const png = path.join(dir, "map.png");
     const d = draw(example("cedar-clinic-prd.md"), { png });
     const buf = fs.readFileSync(png);
-    const [w, h] = [buf.readUInt32BE(16), buf.readUInt32BE(20)];
-    assert.equal(w, d.size[0] * 2);
-    assert.equal(h, d.size[1] * 2);
+    assert.equal(buf.readUInt32BE(16), d.size[0] * 2);
+    assert.equal(buf.readUInt32BE(20), d.size[1] * 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

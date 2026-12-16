@@ -1,12 +1,13 @@
-/* decisionflow: draws the map read by model.js, or the list of reasons it cannot be drawn.
-   The only file that touches the page. Every piece of text is set with textContent, never as markup. */
+/* decisionflow: draws the map read by model.js, checks what it drew with layout.js, or lists the reasons it
+   cannot be drawn. The only file that touches the page. Every word is set with textContent, never as markup. */
 (function () {
   "use strict";
 
   var model = window.Decisionflow.model;
+  var layout = window.Decisionflow.layout;
   var NS = "http://www.w3.org/2000/svg";
-  // Where a label may sit along its line, tried in this order until it covers nothing.
-  var LABEL_SPOTS = [0.5, 0.38, 0.62, 0.28, 0.72];
+  var WEIGHTS = ["400", "600", "700", "800"];
+  var FONT_FILES = { "400": "Regular", "600": "SemiBold", "700": "Bold", "800": "ExtraBold" };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -44,6 +45,7 @@
     c.appendChild(el("h3", "", k.title));
     k.was.forEach(function (old) { var w = el("p", "was"); w.appendChild(el("b", "", "Was: ")); w.appendChild(document.createTextNode(old)); c.appendChild(w); });
     if (k.why) c.appendChild(el("p", "why", k.why));
+    if (k.alone) c.appendChild(el("p", "alone", "Not linked: " + k.alone));
     if (k.when || k.see) {
       var f = el("div", "f");
       if (k.when) f.appendChild(el("span", "", k.when));
@@ -92,12 +94,9 @@
     var r = node.getBoundingClientRect();
     return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
   }
-  function hits(a, b, pad) {
-    pad = pad || 0;
-    return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
-  }
 
-  // The curve between two neighbouring cards: side to side across a column gap, or bottom to top in a column.
+  // The curve between two neighbouring cards: side to side across a column gap (control points in the gap's
+  // middle, so the curve never leaves the gap), or straight down the gap between two cards in a column.
   function curve(A, B) {
     var x1, y1, x2, y2, c;
     if (B.x > A.x + A.w - 1) { x1 = A.x + A.w; y1 = A.y + A.h / 2; x2 = B.x; y2 = B.y + B.h / 2; c = (x2 - x1) / 2;
@@ -109,94 +108,106 @@
     return "M" + x1 + "," + y1 + " C" + x1 + "," + (y1 + c) + " " + x2 + "," + (y2 - c) + " " + x2 + "," + y2;
   }
 
+  function dotsOf(path) {
+    var out = [], L = path.getTotalLength();
+    for (var d = 0; d <= L; d += 4) { var q = path.getPointAtLength(d); out.push({ x: q.x - 1, y: q.y - 1, w: 2, h: 2 }); }
+    return out;
+  }
+
   function wires(b, v, problems) {
     var origin = b.getBoundingClientRect();
-    var s = svg("svg", { "class": "wires", width: b.scrollWidth, height: b.scrollHeight, "aria-hidden": "true" });
+    var bounds = { w: b.scrollWidth, h: b.scrollHeight };
+    var s = svg("svg", { "class": "wires", width: bounds.w, height: bounds.h, "aria-hidden": "true" });
     var defs = svg("defs");
     var mk = svg("marker", { id: "arrow", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
     mk.appendChild(svg("path", { d: "M0,0 L10,5 L0,10 z", "class": "head" }));
     defs.appendChild(mk); s.appendChild(defs);
     b.insertBefore(s, b.firstChild);
 
-    var boxes = {}, cards = [];
+    var boxes = Object.create(null), byId = Object.create(null), blocked = [];
     Array.prototype.forEach.call(b.querySelectorAll(".card"), function (c) {
-      var r = rect(c, origin); boxes[c.id.slice(5)] = r; cards.push({ id: c.id.slice(5), r: r });
+      var id = c.id.slice(5), r = rect(c, origin);
+      boxes[id] = r; blocked.push({ id: id, r: r });
       c.setAttribute("data-box", [r.x, r.y, r.w, r.h].map(Math.round).join(","));
     });
-    var byId = {};
+    Array.prototype.forEach.call(b.querySelectorAll(".top, .foot, .banner, .col h2"), function (n) { blocked.push({ id: "", r: rect(n, origin) }); });
+    var blockedBoxes = blocked.map(function (o) { return o.r; });
     v.columns.forEach(function (c) { c.cards.forEach(function (k) { byId[k.id] = k; }); });
 
-    // Where nothing may be drawn over: every card, the title area and the footer.
-    var blocked = cards.map(function (c) { return { id: c.id, r: c.r }; });
-    Array.prototype.forEach.call(b.querySelectorAll(".top, .foot, .banner, .col h2"), function (n) { blocked.push({ id: "", r: rect(n, origin) }); });
-    var placed = [], drawn = [];
-    crossings(v, boxes, problems);
-    v.links.forEach(function (l) {
+    // Lines across a gap whose cards are in opposite orders cross (ADR 0002).
+    var across = v.links.map(function (l) {
       var A = boxes[l.from], B = boxes[l.to];
-      var p = svg("path", { d: curve(A, B), "class": "wire" + (byId[l.to].kind === "open" ? " to-open" : ""), "marker-end": "url(#arrow)" });
-      s.appendChild(p);
-      drawn.push({ link: l, path: p });
+      if (Math.abs(A.x - B.x) < 1) return null;
+      var left = A.x < B.x ? A : B, right = A.x < B.x ? B : A;
+      return { link: l, gap: Math.round(left.x), ly: left.y + left.h / 2, ry: right.y + right.h / 2 };
+    }).filter(Boolean);
+    layout.crossings(across).forEach(function (pair) {
+      var a = pair[0].link, c = pair[1].link;
+      problems.push("Lines " + a.line + " and " + c.line + ": the line \"" + a.from + " -> " + a.to + "\" crosses \"" + c.from + " -> " + c.to +
+        "\". Swap the order of two cards in one column so the lines run side by side.");
     });
-    drawn.forEach(function (w) { w.dots = []; var L = w.path.getTotalLength(); for (var d = 0; d <= L; d += 4) { var q = w.path.getPointAtLength(d); w.dots.push({ x: q.x - 1, y: q.y - 1, w: 2, h: 2 }); } });
+
+    var drawn = v.links.map(function (l) {
+      var p = svg("path", { d: curve(boxes[l.from], boxes[l.to]), "class": "wire" + (byId[l.to].kind === "open" ? " to-open" : ""), "marker-end": "url(#arrow)" });
+      s.appendChild(p);
+      return { link: l, path: p, dots: null };
+    });
+    drawn.forEach(function (w) { w.dots = dotsOf(w.path); });
+
+    var placed = [];
     drawn.forEach(function (w) {
-      var l = w.link, p = w.path;
-      // The line itself, sampled every few pixels, must stay clear of every card but its own two (ADR 0002).
-      var len = p.getTotalLength(), crossed = "";
-      for (var d = 6; d < len - 6 && !crossed; d += 4) {
-        var q = p.getPointAtLength(d), dot = { x: q.x - 1, y: q.y - 1, w: 2, h: 2 };
-        blocked.forEach(function (o) { if (!crossed && o.id !== l.from && o.id !== l.to && hits(dot, o.r, 1)) crossed = o.id || "the title or footer"; });
-      }
+      var l = w.link;
+      // The line itself, past its two ends, must stay clear of every card but its own two (ADR 0002).
+      var crossed = layout.touches(w.dots.slice(2, -2), blocked, [l.from, l.to]);
       if (crossed) problems.push("Line " + l.line + ": the line from \"" + l.from + "\" to \"" + l.to + "\" would cross \"" + crossed + "\". Move a card so the two sit side by side.");
       if (!l.label) return;
       var g = svg("g", { "class": "label" }), bg = svg("rect", { rx: "4" }), t = svg("text", { "text-anchor": "middle" });
       t.textContent = l.label;
       g.appendChild(bg); g.appendChild(t); s.appendChild(g);
-      var length = p.getTotalLength(), ok = null, box = null;
-      for (var i = 0; i < LABEL_SPOTS.length && !ok; i++) {
-        var m = p.getPointAtLength(length * LABEL_SPOTS[i]);
+      var length = w.path.getTotalLength();
+      var spots = layout.LABEL_SPOTS.map(function (f) {
+        var m = w.path.getPointAtLength(length * f);
         t.setAttribute("x", m.x); t.setAttribute("y", m.y + 4);
         var tb = t.getBBox();
-        box = { x: tb.x - 5, y: tb.y - 2, w: tb.width + 10, h: tb.height + 4 };
-        var inside = box.x >= 0 && box.y >= 0 && box.x + box.w <= b.scrollWidth && box.y + box.h <= b.scrollHeight;
-        var onWire = drawn.some(function (o) { return o !== w && o.dots.some(function (dt) { return hits(box, dt, 1); }); });
-        var clash = !inside || onWire || blocked.some(function (c) { return hits(box, c.r, 2); }) || placed.some(function (q) { return hits(box, q, 2); });
-        if (!clash) ok = box;
+        return { x: tb.x - 5, y: tb.y - 2, w: tb.width + 10, h: tb.height + 4, tx: m.x, ty: m.y + 4 };
+      });
+      var others = [];
+      drawn.forEach(function (o) { if (o !== w) others = others.concat(o.dots); });
+      var box = layout.freeSpot(spots, blockedBoxes, placed, others, bounds);
+      if (!box) {
+        problems.push("Line " + l.line + ": the label \"" + l.label + "\" between \"" + l.from + "\" and \"" + l.to +
+          "\" has no free place on its line: it would cover a card, another line, another label or the edge. Shorten it, leave it out, or move a card.");
+        box = spots[0];
       }
+      t.setAttribute("x", box.tx); t.setAttribute("y", box.ty);
       bg.setAttribute("x", box.x); bg.setAttribute("y", box.y); bg.setAttribute("width", box.w); bg.setAttribute("height", box.h);
-      if (!ok) problems.push("Line " + l.line + ": the label \"" + l.label + "\" between \"" + l.from + "\" and \"" + l.to +
-        "\" has no free place on its line: it would cover a card, another line, another label or the edge. Shorten it, leave it out, or move a card.");
       placed.push(box);
     });
   }
 
-  /* Two lines across the same column gap cross when their cards are in opposite orders on the two sides
-     (A above C on the left, but B below D on the right). The curves are drawn so that this is the only way. */
-  function crossings(v, boxes, problems) {
-    var across = v.links.map(function (l) {
-      var A = boxes[l.from], B = boxes[l.to];
-      if (Math.abs(A.x - B.x) < 1) return null;
-      var left = A.x < B.x ? A : B, right = A.x < B.x ? B : A;
-      return { l: l, gap: Math.round(left.x), ly: left.y + left.h / 2, ry: right.y + right.h / 2 };
-    }).filter(Boolean);
-    for (var i = 0; i < across.length; i++) for (var j = i + 1; j < across.length; j++) {
-      var a = across[i], c = across[j];
-      if (a.gap !== c.gap) continue;
-      var dl = a.ly - c.ly, dr = a.ry - c.ry;
-      if (Math.abs(dl) < 1 || Math.abs(dr) < 1) continue;   // they share a card on one side: they meet, not cross
-      if (dl * dr < 0) problems.push("Lines " + a.l.line + " and " + c.l.line + ": the line \"" + a.l.from + " -> " + a.l.to + "\" crosses \"" +
-        c.l.from + " -> " + c.l.to + "\". Swap the order of two cards in one column so the lines run side by side.");
-    }
+  // A column heading longer than its column wraps; a word that still reaches past the column is refused (F07).
+  function headings(b, v, problems) {
+    Array.prototype.forEach.call(b.querySelectorAll(".col"), function (col, i) {
+      var h = col.querySelector("h2");
+      if (h.scrollWidth > col.clientWidth + 1)
+        problems.push("The column heading \"" + v.columns[i].title + "\" is wider than its column. Shorten it, or use words with spaces between them.");
+    });
   }
 
+  /* One printed page the size of the map. The page box is set to the board's whole-pixel size, and in print the
+     page holds exactly that box with nothing around it, so no fraction of a pixel spills onto a second page. */
   function size(b) {
-    var w = Math.ceil(b.scrollWidth), h = Math.ceil(b.scrollHeight);
+    var r = b.getBoundingClientRect();
+    var w = Math.ceil(r.width), h = Math.ceil(r.height);
     var st = document.createElement("style");
-    st.textContent = "@page { size: " + w + "px " + h + "px; margin: 0; }";
+    st.textContent = "@page { size: " + w + "px " + h + "px; margin: 0; }" +
+      "@media print { html, body { width: " + w + "px; height: " + h + "px; overflow: hidden; } .board { width: " + w + "px; height: " + h + "px; } }";
     document.head.appendChild(st);
     document.documentElement.setAttribute("data-size", w + "x" + h);
   }
 
-  function start() {
+  function start(fontProblems) {
+    if (fontProblems.length) return refuse(fontProblems);
     var source = document.getElementById("map");
     var read = model.read(source ? source.textContent : "");
     if (!read.map) return refuse(read.problems);
@@ -205,18 +216,25 @@
     document.documentElement.setAttribute("data-copy", v.copy === "shared" ? "shared" : model.privates(v) ? "private" : "plain");
     var b = board(v);
     var problems = [];
+    headings(b, v, problems);
     wires(b, v, problems);
     if (problems.length) { b.remove(); return refuse(problems); }
     size(b);
     finish("ready");
   }
 
+  /* Draw only after every font weight the page uses has loaded, so each card is measured at its final size.
+     A font that does not load is a clear refusal, not a quietly different map (F09). */
   function go() {
-    // Draw only after every font weight the page uses has loaded, so each card is measured at its final size.
-    // (document.fonts.ready alone can resolve before a font has even started loading.)
-    if (!document.fonts || !document.fonts.load) return start();
-    var weights = ["400", "600", "700", "800"].map(function (w) { return document.fonts.load(w + " 14px \"DF Sans\""); });
-    Promise.all(weights).then(start, start);
+    if (!document.fonts || !document.fonts.load) return start([]);
+    var loads = WEIGHTS.map(function (w) {
+      return document.fonts.load(w + " 14px \"DF Sans\"").then(function (faces) { return faces.length ? "" : w; }, function () { return w; });
+    });
+    Promise.all(loads).then(function (missing) {
+      start(missing.filter(Boolean).map(function (w) {
+        return "The font file decisionflow/fonts/PlusJakartaSans-" + FONT_FILES[w] + ".ttf did not load. Copy the whole decisionflow folder, fonts included, next to this page.";
+      }));
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 })();

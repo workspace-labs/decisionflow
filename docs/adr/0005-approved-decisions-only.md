@@ -13,15 +13,18 @@ changes twice.
 
 ## Decision
 
-- A card of kind `decision`, `changed`, `not` or `later` must carry `- when:`, the date it was approved. Its
-  source is an approved document version and a line that states the decision. A draft, a TBD, an open
-  question or a proposal gives only `open` cards; a draft source says `(draft)`.
-- A changed card keeps every earlier value as its own `- was:` line, oldest first, with its date, up to five.
-  A reopened decision is an `open` card that keeps its `- was:` lines.
+- A card of kind `decision`, `changed`, `not` or `later` must carry `- when:`, the date it was approved; a
+  `start` or `open` card may not. Its source is an approved document version and a line that states the
+  decision. A draft, a TBD, an open question or a proposal gives only `open` cards; a draft source says
+  `(draft)`, and the reader refuses `draft` in the source of any other kind (Codex review 1, F03).
+- A changed card keeps every earlier value as its own `- was:` line, oldest first, each ending with the day
+  it stopped being true, `(until 8 Oct)`, up to 20. A reopened decision first records its last approved
+  value as a `- was:` line, then becomes an `open` card (F06).
 - A card's id never changes; an update edits the card. The agent shows the owner what changes before writing.
 
 ## Consequences
 
 - The reader can check that the evidence is written; only the agent and the owner can check it is true.
   SKILL.md makes the agent show every card's source and date to the owner before drawing.
-- A decision changed more than five times needs its history summarised by the owner on the card.
+- A decision changed more than 20 times keeps its full history in its document; the owner decides how the
+  card shows it. Until then the update is refused and the map already there stays.

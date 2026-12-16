@@ -13,16 +13,26 @@
   // "was" keeps history: required on a changed card, allowed on an open card (a decision reopened).
   var MAY_HAVE_WAS = ["changed", "open"];
   var HEAD_KEYS = ["about", "selection", "by", "date", "copy"];
-  var CARD_KEYS = ["why", "when", "was", "label", "see", "private"];
+  var CARD_KEYS = ["why", "when", "was", "label", "see", "alone", "private"];
+  // Kinds that carry no approval date: the idea itself, and what is not decided.
+  var NO_WHEN = ["start", "open"];
+  var DRAFT = /\bdraft\b/i;
+  var UNTIL = /\(until [^()]+\)$/;
   var LIMITS = {
     title: 80, about: 220, selection: 160, by: 60, column: 40, id: 20, from: 40, cardTitle: 90,
-    why: 220, when: 60, was: 160, label: 30, see: 60, linkLabel: 18
+    why: 220, when: 60, was: 160, label: 30, see: 60, alone: 80, linkLabel: 18
   };
-  var MAX = { columns: 6, cardsPerColumn: 12, cards: 60, links: 120, was: 5 };
+  var MAX = { columns: 6, cardsPerColumn: 12, cards: 60, links: 120, was: 20 };
   var ID = /^[a-z0-9-]+$/;
 
-  // Characters are counted as the reader sees them, so "é" or an emoji is one, in Node and in every browser.
-  function count(s) { return Array.from(s).length; }
+  /* Characters are counted as the reader sees them: an accented letter is one whether it is stored as one
+     code or as a letter and an accent, and an emoji with a skin tone is one. Intl.Segmenter does this in Node
+     16+ and current browsers; without it, code points are counted (an accent written separately counts twice). */
+  var segmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
+  function count(s) {
+    if (segmenter) { var n = 0, it = segmenter.segment(s)[Symbol.iterator](); while (!it.next().done) n++; return n; }
+    return Array.from(s).length;
+  }
 
   function clean(text) {
     return String(text == null ? "" : text).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
@@ -36,7 +46,8 @@
     return mo >= 1 && mo <= 12 && d >= 1 && d <= days[mo - 1];
   }
 
-  // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only.
+  // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only; after the colon
+  // come one or more spaces or tabs (map-format.md, "How lines are read").
   function field(line) {
     var m = /^- ([a-z]+):(?:[ \t]+(.*))?$/.exec(line);
     return m ? [m[1], (m[2] || "").trim()] : null;
@@ -50,7 +61,8 @@
     var map = { title: "", about: "", selection: "", by: "", date: "", copy: "", columns: [], links: [] };
     var where = "top";            // top | head | column | card | links
     var column = null, card = null, linksAt = 0, sawTitle = false;
-    var cardsById = {};
+    var cardsById = Object.create(null);   // no inherited names: an id such as "constructor" is an ordinary id
+    var dateLine = 0;
 
     function say(n, msg) { problems.push("Line " + n + ": " + msg); }
     function tooLong(n, what, value, limit) {
@@ -67,13 +79,18 @@
         problems.push(at + "only a changed card or a reopened (open) card has \"- was:\" lines; \"" + card.id + "\" is " + card.kind + ".");
       if (NEEDS_WHEN.indexOf(card.kind) >= 0 && !card.when)
         problems.push(at + "the " + card.kind + " card \"" + card.id + "\" needs a \"- when:\" line saying when it was approved, for example \"Approved 8 Oct\". A choice that is not approved yet is an open card.");
+      if (NO_WHEN.indexOf(card.kind) >= 0 && card.when)
+        problems.push(at + "a " + card.kind + " card has no approval date; take \"- when:\" off \"" + card.id + "\", or make it a decided kind if it really was approved.");
+      if (card.kind !== "open" && DRAFT.test(card.from))
+        problems.push(at + "\"" + card.id + "\" comes from a draft (\"" + card.from + "\"), so it can only be an open card. A draft is not a decision.");
       card = null;
     }
 
     lines.forEach(function (raw, i) {
       var n = i + 1;
-      var line = raw.replace(/\s+$/, "");
-      if (!line) return;
+      var line = raw.replace(/[ \t]+$/, "");
+      if (!line.trim()) return;
+      if (/^\s/.test(line)) { say(n, "the line starts with a space or a tab. Every line starts at the left edge, so nothing indented is read as something else."); return; }
       if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
 
       if (!sawTitle) {
@@ -111,7 +128,7 @@
         if (!from) say(n, "the card \"" + id + "\" must say where it is written (the third part), for example \"PRD v2, M7\".");
         tooLong(n, "Where it is written", from, LIMITS.from);
         if (id && cardsById[id]) say(n, "the id \"" + id + "\" is already used on line " + cardsById[id].line + ".");
-        card = { id: id, kind: kind, from: from, title: "", why: "", when: "", was: [], label: "", see: "", private: false, line: n, column: map.columns.length - 1, seen: {} };
+        card = { id: id, kind: kind, from: from, title: "", why: "", when: "", was: [], label: "", see: "", alone: "", private: false, line: n, column: map.columns.length - 1, seen: {} };
         if (id && !cardsById[id]) cardsById[id] = card;
         column.cards.push(card); where = "card"; return;
       }
@@ -124,6 +141,7 @@
         if (map[h[0]]) { say(n, "\"- " + h[0] + ":\" is written twice."); return; }
         if (!h[1]) { say(n, "\"- " + h[0] + ":\" is empty; write its words or leave the line out."); return; }
         if (h[0] === "copy" && h[1] !== "shared") { say(n, "\"- copy:\" takes only \"shared\"."); return; }
+        if (h[0] === "date") dateLine = n;
         map[h[0]] = h[1]; if (LIMITS[h[0]]) tooLong(n, "\"" + h[0] + "\"", h[1], LIMITS[h[0]]);
         return;
       }
@@ -149,7 +167,8 @@
         if (!value) { say(n, "\"- " + key + ":\" is empty; write its words or leave the line out."); return; }
         tooLong(n, "\"" + key + "\"", value, LIMITS[key]);
         if (key === "was") {
-          if (card.was.length >= MAX.was) say(n, "the card \"" + card.id + "\" has more than " + MAX.was + " \"- was:\" lines.");
+          if (card.was.length >= MAX.was) say(n, "the card \"" + card.id + "\" has more than " + MAX.was + " \"- was:\" lines; keep the full history in the document and ask the owner how to show it.");
+          if (!UNTIL.test(value)) say(n, "a \"- was:\" line ends with the day it stopped being true, in brackets: \"20 minutes (until 8 Oct)\".");
           card.was.push(value); return;
         }
         card[key] = value;
@@ -170,7 +189,7 @@
 
     if (!sawTitle) problems.push("The map is empty: write its title on the first line, \"# Title\".");
     if (!map.date) problems.push("Under the title, write \"- date: YYYY-MM-DD\", the day of the decisions the map shows.");
-    else if (!realDate(map.date)) problems.push("The date \"" + map.date + "\" is not a real day written YYYY-MM-DD.");
+    else if (!realDate(map.date)) problems.push("Line " + dateLine + ": the date \"" + map.date + "\" is not a real day written YYYY-MM-DD.");
 
     if (!map.columns.length) problems.push("The map has no column: write \"## \" and a heading, then its cards.");
     if (map.columns.length > MAX.columns) problems.push("The map has " + map.columns.length + " columns; the most is " + MAX.columns + ". Split it into two maps (part 1 of 2, part 2 of 2).");
@@ -189,14 +208,15 @@
 
     checkLinks(map, cardsById, problems);
 
-    // Every decision connects (ADR 0006): each card has at least one link, unless the map holds one card.
-    if (total > 1) {
-      var linked = {};
-      map.links.forEach(function (l) { linked[l.from] = linked[l.to] = true; });
-      all.forEach(function (k) {
-        if (k.id && !linked[k.id]) problems.push("Line " + k.line + ": the card \"" + k.id + "\" has no link. Every decision on a map connects to another; link it to the decision it came from or led to, as the documents say.");
-      });
-    }
+    // Every decision connects (ADR 0006): each card has at least one link, unless the map holds one card or
+    // the card says why it stands alone ("- alone:", confirmed by the owner). A link is never invented.
+    var linked = Object.create(null);
+    map.links.forEach(function (l) { linked[l.from] = linked[l.to] = true; });
+    all.forEach(function (k) {
+      if (k.alone && linked[k.id]) problems.push("Line " + k.line + ": the card \"" + k.id + "\" has links, so take its \"- alone:\" line off.");
+      if (total > 1 && k.id && !linked[k.id] && !k.alone)
+        problems.push("Line " + k.line + ": the card \"" + k.id + "\" has no link. Link it to the decision it came from or led to, as the documents say; if they name none and the owner confirms it, add \"- alone:\" with the reason. Never invent a link.");
+    });
 
     all.forEach(function (k) { delete k.seen; });
     return { map: problems.length ? null : map, problems: problems };
@@ -235,7 +255,34 @@
 
   function word(card) { return card.label || WORDS[card.kind]; }
 
-  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count };
+  /* The shared copy (ADR 0003): the same text without the private cards and every link that touches one, with
+     "- copy: shared" under the title. Everything else is kept as written, line for line, so the owner can
+     compare. Only a map that reads without problems can be shared. It removes what is MARKED private; words
+     elsewhere (the subtitle, a label, another card) are the agent's and the owner's to check (SKILL.md, step 8). */
+  function share(text) {
+    var r = read(text);
+    if (!r.map) return { text: null, problems: r.problems, removed: [] };
+    var hidden = Object.create(null), removed = [];
+    r.map.columns.forEach(function (c) { c.cards.forEach(function (k) { if (k.private) { hidden[k.id] = true; removed.push(k.id); } }); });
+    var out = [], skipping = false, inLinks = false, addedCopy = !!r.map.copy;
+    clean(text).split("\n").forEach(function (line) {
+      var bare = line.replace(/[ \t]+$/, "");
+      if (/^## /.test(bare)) { skipping = false; inLinks = bare.slice(3).trim() === "Links"; }
+      if (/^### /.test(bare)) skipping = !!hidden[bare.slice(4).split(" | ")[0].trim()];
+      if (skipping) return;
+      if (inLinks) {
+        var m = /^- (\S+) -> ([^\s:]+)/.exec(bare);
+        if (m && (hidden[m[1]] || hidden[m[2]])) return;
+      }
+      out.push(line);
+      if (!addedCopy && /^- date:/.test(bare)) { out.push("- copy: shared"); addedCopy = true; }
+    });
+    var shared = out.join("\n").replace(/\n{3,}/g, "\n\n");
+    var check = read(shared);
+    return { text: shared, problems: check.problems, removed: removed };
+  }
+
+  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share };
   root.Decisionflow = root.Decisionflow || {};
   root.Decisionflow.model = api;
   if (typeof module === "object" && module.exports) module.exports = api;

@@ -15,7 +15,10 @@ than one map.
 
 - Every card has at least one link, unless the map holds a single card. Separate groups are allowed: forcing
   one network would push agents to invent links.
-- A link comes from the documents or from the owner; never invented to pass this rule.
+- A link comes from the documents or from the owner; never invented to pass this rule. When the documents
+  name no connection and the owner confirms it, the card says so with `- alone:`, shown on the card as
+  "Not linked: …" (Codex review 1, F05). A decision whose links lead to another document can bring that
+  document's card onto the map as a visitor, its `from` naming the other document.
 - A map holds at most 60 cards (6 columns, 12 cards each). A bigger project gets maps in parts by document
   or subject. An overview showing some decisions says so in `- selection:`, shown in bold under its title.
 

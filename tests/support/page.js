@@ -26,8 +26,14 @@ const skip = BROWSER ? false : "no Chrome or Edge found on this computer (set DE
 
 // A browser that is found but does not run is a failure, not a skip: the tests that need it say so.
 function launches() {
-  const r = spawnSync(BROWSER, ["--headless=new", "--disable-gpu", "--dump-dom", "about:blank"], { encoding: "utf8", timeout: 60000 });
-  return r.status === 0 && /<html/.test(r.stdout || "");
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-probe-"));
+  try {
+    const r = spawnSync(BROWSER, ["--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + profile, "--dump-dom", "about:blank"],
+      { encoding: "utf8", timeout: 60000 });
+    return r.status === 0 && /<html/.test(r.stdout || "");
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
 }
 
 function run(args) {
@@ -40,24 +46,25 @@ function decode(s) {
 }
 
 /* Draws one text copy and returns the page's own verdict and what it drew. Options:
-   view: "private" opens the page with ?view=private; pdf: true also prints it and returns the PDF's bytes;
+   query: added to the page's address (a page must ignore it); pdf: true also prints it and returns the PDF's bytes;
    png: true also returns a picture's path inside keep (a folder the caller owns). */
-function draw(text, { view = "", pdf = false, png = "" } = {}) {
+function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "map.html" } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-test-"));
   try {
     fs.cpSync(TEMPLATE, path.join(dir, "doc"), { recursive: true });
-    const page = path.join(dir, "doc/map.html");
+    if (prepare) prepare(path.join(dir, "doc"));     // a test may rearrange the copy first (a folder, a missing font)
+    const page = path.join(dir, "doc", at);
     const html = fs.readFileSync(page, "utf8");
     const filled = html.replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b);
     assert.notEqual(filled, html, "the text copy was not embedded");
     fs.writeFileSync(page, filled);
-    const url = "file://" + (page.startsWith("/") ? "" : "/") + page.split(path.sep).join("/") + (view ? "?view=" + view : "");
+    const url = "file://" + (page.startsWith("/") ? "" : "/") + page.split(path.sep).join("/") + (query ? "?" + query : "");
     const profile = "--user-data-dir=" + path.join(dir, "profile");
     const dom = run([profile, "--window-size=1400,1000", "--dump-dom", url]).stdout || "";
     const body = dom.slice(dom.indexOf("<body"));   // the drawn page, without the embedded text copy in <head>
     const result = {
       state: (/data-decisionflow="(\w+)"/.exec(dom) || [])[1] || "none",
-      view: (/data-view="(\w+)"/.exec(dom) || [])[1] || "",
+      copy: (/data-copy="(\w+)"/.exec(dom) || [])[1] || "",
       size: (/data-size="(\d+)x(\d+)"/.exec(dom) || []).slice(1).map(Number),
       problems: [...body.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decode(m[1])),
       cards: [...body.matchAll(/<article class="card (\w+)" id="card-([a-z0-9-]+)"/g)].map((m) => ({ kind: m[1], id: m[2] })),

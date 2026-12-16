@@ -54,7 +54,10 @@ test("lengths are counted in characters a reader sees", () => {
   const label = "é".repeat(18);
   ok(map({ links: ["- a -> b: " + label] }));
   refused(map({ links: ["- a -> b: " + label + "é"] }), "19 characters long; the most is 18");
-  assert.equal(model.count("👍🏽"), 2);   // a skin-tone emoji is two characters to the reader too: counted, not guessed
+  assert.equal(model.count("👍🏽"), 1);                 // an emoji with a skin tone is one character to a reader
+  assert.equal(model.count("e\u0301"), 1);             // a letter and a separate accent are one
+  const accents = "e\u0301".repeat(46);
+  ok(map({ cards: ["### a | start | PRD v1", accents, "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] }));
 });
 
 test("the heading: title first, a real date, no unknown or repeated lines", () => {
@@ -107,8 +110,10 @@ test("history: changed needs was, several was lines stay in order, only changed 
   assert.deepEqual(m.columns[0].cards[1].was, ["20 minutes (until 8 Oct)", "30 minutes (until 2 Nov)"]);
   ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | PRD v4, M1", "How long a visit is", "- was: 40 minutes (until 9 Nov)"] }));
   refused(map({ cards: ["### a | start | PRD v1", "T", "- was: x"] }), "only a changed card or a reopened");
-  const six = Array.from({ length: 6 }, (_, i) => `- was: v${i}`);
-  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...six] }), "more than 5");
+  const was = (n) => Array.from({ length: n }, (_, i) => `- was: v${i} (until ${i + 1} Oct)`);
+  ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...was(20)] }));
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...was(21)] }), "more than 20");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: old"] }), "ends with the day it stopped being true");
 });
 
 test("links: known ids, not to itself, once per pair in either direction, not out of an open card", () => {
@@ -173,4 +178,75 @@ test("limits: columns, cards in a column, cards in a map", () => {
   refused(cols(7, 1), "7 columns; the most is 6");
   refused(cols(1, 13), "13 cards; the most is 12");
   refused(cols(6, 11), "66 cards; the most is 60");
+});
+
+test("no line may start with a space or tab: an indented privacy line is never a title", () => {
+  refused(map({ cards: ["### a | start | PRD v1", "  - private: yes", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] }), "starts with a space or a tab");
+  refused(map().replace("- date:", "\t- date:"), "starts with a space or a tab");
+  ok(map() + "\n   \n\t\n");                                   // lines of only spaces or tabs are blank lines
+  ok(map().replace("- when: Approved 8 Oct", "- when:\tApproved 8 Oct"));      // a tab after the colon is read
+  refused(map().replace("- when: Approved 8 Oct", "- when: Approved 8 Oct"), "not \"- key: value\"");
+});
+
+test("a draft is never decided; start and open cards carry no approval date", () => {
+  for (const kind of ["decision", "not", "later", "start"])
+    refused(map({ cards: ["### a | start | PRD v1", "T", "", `### b | ${kind} | TRD v5 (draft)`, "B", ...(kind === "start" ? [] : ["- when: Approved 8 Oct"])] }), "comes from a draft");
+  ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | TRD v5 (Draft)", "Which database"] }));
+  refused(map({ cards: ["### a | start | PRD v1", "T", "- when: Approved 8 Oct", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] }), "a start card has no approval date");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | PRD v1", "Q", "- when: Approved 8 Oct"] }), "a open card has no approval date");
+});
+
+test("a reopened card keeps the last approved value as history", () => {
+  const m = ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | PRD v4, M1", "How long a visit is",
+    "- was: 20 minutes (until 8 Oct)", "- was: 40 minutes (until 9 Nov)"] }));
+  assert.deepEqual(m.columns[0].cards[1].was, ["20 minutes (until 8 Oct)", "40 minutes (until 9 Nov)"]);
+});
+
+test("ids are ordinary names, even ones JavaScript uses itself", () => {
+  ok(["# One card", "- date: 2026-10-08", "## Only", "### constructor | start | Meeting 1", "The idea"].join("\n"));
+  refused(map({ links: ["- a -> b", "- a -> constructor"] }), "no card has that id");
+  refused(map({ links: ["- a -> b", "- toString -> b"] }), "no card has that id");
+});
+
+test("a bad date names its line", () => {
+  refused(map().replace("- date: 2026-10-08", "- date: 2026-02-30"), "Line 2: the date");
+});
+
+test("boundaries named by the reviewer: lower-case links heading, bare pipes, ### with no space, exact limits", () => {
+  // "## links" in lower case is an ordinary column heading; only "## Links" starts the links.
+  ok(map().replace("## One", "## links").replace("## Links", "## Links"));
+  refused(map({ cards: ["### a|start|PRD v1", "T"] }), "has 1");
+  refused(map({ cards: ["###a | start | PRD v1", "T"] }), "start a heading");
+  ok(map({ links: ["- a -> b: " + "x".repeat(18)] }));
+  ok(map({ cards: ["### " + "a".repeat(20) + " | start | S", "T", "", "### b | decision | S", "B", "- when: Approved 1 Oct"], links: ["- " + "a".repeat(20) + " -> b"] }));
+  refused(map({ cards: ["### " + "a".repeat(21) + " | start | S", "T", "", "### b | decision | S", "B", "- when: Approved 1 Oct"], links: ["- " + "a".repeat(21) + " -> b"] }), "21 characters long; the most is 20");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "- was: x (until 1 Oct)"] }), "only a changed card or a reopened");
+});
+
+test("alone: only with no link, and it lets a card stand without one", () => {
+  ok(map({ links: [], cards: ["### a | start | PRD v1", "T", "- alone: The PRD names no link", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct", "- alone: The PRD names no link"] }));
+  refused(map({ cards: ["### a | start | PRD v1", "T", "- alone: none", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] }), "has links, so take its \"- alone:\"");
+  refused(map({ links: [] }), "has no link", "Never invent a link");
+});
+
+test("share() removes every private card and every link that touches one, and nothing else", () => {
+  const owner = example("cedar-clinic-overview.md");
+  const r = model.share(owner);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.removed, ["keys"]);
+  assert.equal(r.text, example("cedar-clinic-overview-shared.md"), "the shared example is not what share() makes");
+  assert.ok(!r.text.includes("Server keys") && !/^### keys /m.test(r.text));
+  assert.equal(model.privates(model.read(r.text).map), 0);
+  // A card made private on a refresh leaves the shared copy with its links.
+  const refreshed = owner.replace("### login | decision | IT v1, Login\nThe front desk signs in with Microsoft 365\n", "### login | decision | IT v1, Login\nPRIVATE-MARKER-41\n- private: yes\n");
+  const again = model.share(refreshed);
+  assert.deepEqual(again.removed.sort(), ["keys", "login"]);
+  assert.ok(!again.text.includes("PRIVATE-MARKER-41") && !/-> login|login ->/.test(again.text));
+  // Removing it leaves trd with no link: the shared copy is refused, and the owner decides.
+  assert.ok(again.problems.some((p) => p.includes("\"trd\" has no link")));
+  // A private fact written OUTSIDE a private card is not the reader's to know: share() keeps it (SKILL.md step 8 reads for it).
+  const outside = model.share(owner.replace("- by: The clinic manager", "- by: PRIVATE-MARKER-99 and the clinic manager"));
+  assert.ok(outside.text.includes("PRIVATE-MARKER-99"));
+  // A map with problems is not shared at all.
+  assert.equal(model.share("# Broken").text, null);
 });

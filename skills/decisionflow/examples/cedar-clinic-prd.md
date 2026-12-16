@@ -1,13 +1,15 @@
 # Cedar Clinic PRD: what it must do, and why
-- about: The requirements, version 2, approved on 8 October 2026 by the clinic manager.
+- about: The requirements, version 2, approved on 8 October 2026 by the clinic manager. Every decision in it.
 - by: The clinic manager and the AI agent
 - date: 2026-10-08
 
-## Why and for whom
+## Why
 
 ### why | start | PRD v2, Why
 Every booking goes through the front desk by phone
 - why: Mornings are spent answering calls; missed visits are found out when the patient does not come.
+
+## Who it's for
 
 ### patients | decision | PRD v2, Who it's for
 Patients book without calling
@@ -35,7 +37,6 @@ Move or cancel, up to two hours before
 A reminder the day before
 - why: Check: book for tomorrow; the reminder reaches the phone today.
 - when: Approved 8 Oct
-- see: the reminder screen in the app flow
 
 ### m4 | decision | PRD v2, M4
 Each day's visits in one list, by doctor
@@ -49,27 +50,27 @@ Add, move or cancel for any patient
 
 ## Left out, later, open
 
-### not | not | PRD v2, Will NOT do
-No payment, medical records or video visits
-- why: And no app to install: a website that works on phones.
-- when: Approved 8 Oct
-
 ### risk | open | PRD v2, Assumptions and risks
 Which text-message service
 - why: If none keeps data in the country, reminders (M3) wait.
 
+### not | not | PRD v2, Will NOT do
+No payment, medical records or video visits
+- why: And no app to install: a website that works on phones.
+- when: Approved 8 Oct
+- alone: The PRD lists these without a reason or a link.
+
 ### later | later | PRD v2, Later
 Patients see their past visits
 - when: Approved 8 Oct
+- alone: The PRD lists it without a reason or a link.
 
 ## Links
 - why -> patients: so
-- patients -> desk: and
-- patients -> m1: books
-- m1 -> m2: then
-- m2 -> m3: and
-- desk -> m4: sees
-- m4 -> m5: then
-- m1 -> not: but not
+- why -> desk: so
+- patients -> m1
+- patients -> m2
+- patients -> m3
+- desk -> m4
+- desk -> m5
 - m3 -> risk: needs texts
-- m5 -> later: next

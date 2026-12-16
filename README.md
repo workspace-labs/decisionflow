@@ -12,7 +12,8 @@ design, the decision records.
 
 The agent reads your documents and writes each map as a short text file; a ready-made page draws it in any
 browser, or refuses it with plain reasons. **Only approved decisions are shown as decided**, every card says
-where it is written and when it was approved, and nothing private reaches a copy you share.
+where it is written and when it was approved, and the copy you share is made without the cards you marked
+private, then read line by line by the agent and by you before it goes anywhere.
 
 The skill is the folder [`skills/decisionflow/`](skills/decisionflow/): its instructions,
 [`SKILL.md`](skills/decisionflow/SKILL.md), and the page that draws a map. **Nothing to install.**
@@ -30,7 +31,7 @@ In your project's `docs/decision-maps/`:
 | `<name>.md` | the map as short, readable text: the master copy any agent can read and update |
 | `<name>.html` | the page that draws it (open it in Chrome, Edge or Safari) |
 | `<name>.pdf` / `<name>.png` | the map printed: one page the size of the map, or a picture |
-| `shared/` | the copies safe to share, made without the cards you marked private |
+| `shared/` | the copies for sharing, made without the cards you marked private, with their own page files |
 | `decisionflow/` | the page's reader, drawing and fonts (copied once) |
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
@@ -45,6 +46,8 @@ on them (`so`, `needs a backend`, `waits for`).
 | **Later** (purple edge) | decided to do later |
 | **Still open** (dashed) | not decided yet, or reopened |
 
+A card the documents link to nothing says so ("Not linked: …"), rather than getting an invented line.
+
 ## How it works
 
 1. The agent finds your documents and tells you each one's state: **Approved**, with its date, or **Draft**.
@@ -57,8 +60,9 @@ on them (`so`, `needs a backend`, `waits for`).
    no line through a card, no two lines crossing, no label on top of anything. If something is wrong, it
    lists numbered problems instead of a messy map, and the agent fixes the text.
 5. It prints a PDF or a picture with the browser you already have.
-6. To share, it makes a **shared copy** without your private cards. Your own copy says **Not for sharing**
-   across its top.
+6. To share, it makes a **shared copy** without your private cards, in its own folder, and reads every line of
+   it for a private fact written anywhere else. Your own copy says **Not for sharing** across its top. You
+   look before anything is published.
 7. After a new approval or change, ask it to refresh the maps: it shows you what changes and keeps all
    history.
 

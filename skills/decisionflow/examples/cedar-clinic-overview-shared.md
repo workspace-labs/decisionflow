@@ -1,35 +1,26 @@
 # Cedar Clinic: how the decisions connect
-- about: The booking website on one page, from its approved documents: the requirements (PRD v2) and the IT document (IT v1). The technical document is still a draft, so its choices are shown as open.
+- about: The booking website from its approved documents: the requirements (PRD v2, approved 8 Oct) and the IT document (IT v1, approved 10 Oct). The technical document (TRD v5) is still a draft, so it shows only as open.
+- selection: The main decisions only. Every requirement is on the PRD map.
 - by: The clinic manager and the AI agent
 - date: 2026-10-10
 - copy: shared
 
-## The idea (PRD v2)
+## Why (PRD v2)
 
-### idea | start | PRD v2, Why
-Patients book their own visits
-- why: Today every booking goes through the front desk by phone, and missed visits are found out too late.
+### goal | start | PRD v2, What it is
+Patients book, move and cancel their own visits
+- why: Today every booking goes through the front desk by phone.
 
 ### no-pay | not | PRD v2, Will NOT do
 No online payment
-- why: Patients pay at the clinic, as today.
 - when: Approved 8 Oct
-
-### no-app | not | PRD v2, Will NOT do
-No app to install
-- why: A website that works on phones is enough.
-- when: Approved 8 Oct
+- alone: The PRD lists it without a reason or a link.
 
 ## What it must do (PRD v2)
 
 ### m1 | decision | PRD v2, M1
 A patient books a 20-minute visit
 - why: Pick a doctor, a day and a free slot.
-- when: Approved 8 Oct
-
-### past | later | PRD v2, Later
-Patients see their past visits
-- why: Not in the first version.
 - when: Approved 8 Oct
 
 ### m3 | decision | PRD v2, M3
@@ -42,38 +33,30 @@ The front desk sees each day's visits, by doctor
 
 ## The clinic's IT rules (IT v1)
 
-### in-country | decision | IT v1, Servers
+### server | decision | IT v1, Servers
 It runs on the clinic's own server, in the country
-- why: In Docker; the IT lead maintains it.
+- why: The IT lead maintains it.
 - when: Approved 10 Oct
-
-### login | decision | IT v1, Login
-Staff sign in with Microsoft 365
-- why: The clinic's own accounts. Patients sign in with a code by text.
-- when: Approved 10 Oct
-
-### edge | decision | IT v1, Browser
-The front desk screens are tested in Edge
-- why: The browser on every reception computer.
-- when: Approved 10 Oct
-
-## Still open
+- alone: The IT document gives no reason or link for it.
 
 ### sms | open | IT v1, Other project needs
 Which text-message service
 - why: Waits for the IT lead to approve one that keeps patient data in the country.
 
+### login | decision | IT v1, Login
+The front desk signs in with Microsoft 365
+- why: Patients sign in separately, with a code by text.
+- when: Approved 10 Oct
+
+## Still open
+
 ### trd | open | TRD v5 (draft)
 How it is built
-- why: The technical choices are written but not approved yet.
+- why: The technical document is written but not approved yet; it uses the staff sign-in above.
 
 ## Links
-- idea -> m1: so patients
-- idea -> no-pay: and not
-- no-pay -> no-app
-- m1 -> past: later
-- m3 -> in-country: texts stay here
-- m4 -> login: staff sign in
-- login -> edge: at the desk
-- in-country -> sms: waits for
-- edge -> trd: built for
+- goal -> m1: book on a phone
+- goal -> m4: shows at the desk
+- m3 -> sms: needs texts
+- m4 -> login: desk signs in
+- login -> trd: used in the draft
