@@ -306,3 +306,16 @@ test("round 3: a listed private word is found however its letters are stored", (
   }
   assert.deepEqual(model.share(owner, []).problems, []);         // an empty list checks nothing: the owner reads
 });
+
+test("round 4: an invisible character after a heading's space or a field's colon is refused", () => {
+  for (const z of ["​", "⁠", "﻿"]) {
+    refused(map().replace("# A map", "# " + z + "A map"), "one space after");
+    refused(map().replace("## One", "## " + z + "One"), "one space after");
+    refused(map().replace("- date: 2026-10-08", "- date: " + z + "2026-10-08"), "another kind of space");
+  }
+});
+
+test("round 4: a listed Greek word is found in any case, the final sigma included", () => {
+  const owner = example("cedar-clinic-overview.md").replace("- by: The clinic manager", "- by: ΟΣ-7731 and the clinic manager");
+  for (const listed of ["οσ-7731", "ος-7731", "ΟΣ-7731"]) assert.equal(model.share(owner, [listed]).text, null, "not refused for " + listed);
+});

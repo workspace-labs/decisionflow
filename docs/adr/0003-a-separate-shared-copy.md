@@ -26,10 +26,12 @@ private card. There is no view switch.
   still holds one (naming the line) and writes nothing, and any private fact found stops the sharing until the
   owner decides; the owner sees the shared text before it is drawn (Codex reviews 1 and 2, F01). A fact
   nobody listed can still slip through: the agent's and the owner's reading is the last check.
-- A refused or out-of-date shared copy is never left looking current: this map's old shared files leave
-  `shared/` (into `previous/`) before a new copy is made; the new set is made and checked in `work/shared/`,
-  approved by the owner, and only then moved into `shared/` whole. `shared/` holds only complete, approved
-  sets (F14).
+- A refused or out-of-date shared copy is never left looking current: each map is one folder, moved only
+  whole. The shared map is withdrawn (renamed into `previous/`) the moment the owner marks one of its cards
+  private, and again before any new version of the owner's map goes in; a new shared copy is made, read and
+  approved in its own work folder and only then renamed to `shared/<name>/`. `shared/` holds only complete,
+  approved maps (reviews 3 and 4, F14, F15, F16). Without Node, sharing waits: a word search by hand misses
+  a word stored another way.
 - The shared folder carries its own copy of the page's files, so it draws on its own (F08).
 - On every refresh the shared copy is made again from the owner's copy, never edited.
 - A shared copy is checked like any map: removing private cards can leave a card with no link, and then the

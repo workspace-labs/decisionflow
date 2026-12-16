@@ -8,7 +8,7 @@ Print only a page that drew. A page that lists problems prints the problems, not
 
 ## By hand
 
-Open `<name>.html`, wait until the map is drawn, then **Print → Save as PDF**. Choose: margins **None**,
+Open the map's `map.html`, wait until the map is drawn, then **Print → Save as PDF**. Choose: margins **None**,
 **Background graphics** on, headers and footers off. The paper size comes from the page.
 
 ## From a terminal
@@ -25,7 +25,7 @@ Replace `<browser>` with the browser's path, and `<file URL>` with the page's ad
 **PDF** (one page, the map's size):
 
 ```text
-"<browser>" --headless=new --no-pdf-header-footer --virtual-time-budget=10000 --print-to-pdf="<name>.pdf" "<file URL>"
+"<browser>" --headless=new --no-pdf-header-footer --virtual-time-budget=10000 --print-to-pdf="map.pdf" "<file URL>"
 ```
 
 **Picture** (PNG, twice as sharp as the screen): first read the map's size. Open the page and look at the
@@ -38,7 +38,7 @@ Replace `<browser>` with the browser's path, and `<file URL>` with the page's ad
 and find `data-size="...x..."`. Then:
 
 ```text
-"<browser>" --headless=new --hide-scrollbars --virtual-time-budget=10000 --force-device-scale-factor=2 --window-size=<width>,<height> --screenshot="<name>.png" "<file URL>"
+"<browser>" --headless=new --hide-scrollbars --virtual-time-budget=10000 --force-device-scale-factor=2 --window-size=<width>,<height> --screenshot="map.png" "<file URL>"
 ```
 
 On Windows, write the command on one line; in PowerShell, start it with `& ` before the quoted path.

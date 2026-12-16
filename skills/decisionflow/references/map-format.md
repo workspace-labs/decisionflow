@@ -1,6 +1,6 @@
 # The text copy of a map
 
-One map is one text file (`<name>.md`). The page reads it and draws it, or refuses it with a numbered list of
+One map is one text file, `map.md`, in the map's own folder. The page reads it and draws it, or refuses it with a numbered list of
 plain problems, each naming its line. This file is the whole shape the page reads.
 
 ```text

@@ -52,7 +52,7 @@ test("a copy with a private card says Not for sharing; the shared copy does not,
   assert.ok(!shared.body.includes("Server keys"), "the shared page shows the private card");
 });
 
-test("the shared copy made by share() carries no private marker: not in its text, whole page, PDF words or picture source", opts, () => {
+test("the shared copy made by share() carries no private marker: not in its text, its whole page or its PDF's words", opts, () => {
   const owner = example("cedar-clinic-overview.md").replace("Server keys are given directly to the IT lead", "PRIVATE-MARKER-7731");
   assert.match(draw(owner).body, /PRIVATE-MARKER-7731/);                 // the owner's own copy shows it
   const check = (text, label) => {
@@ -79,16 +79,19 @@ test("the shared copy made by share() carries no private marker: not in its text
   assert.deepEqual(again.problems, []);
   assert.deepEqual(again.removed.sort(), ["keys", "server"]);
   check(again.text, "refresh");
-  // The refreshed set must not show the card made private, in the page or the PDF's words; the old set did.
-  const fresh = draw(again.text, { pdf: true }), old = draw(first.text, { pdf: true });
+  // On both addresses, the refreshed set must not show the card made private, in the whole page or the PDF's
+  // words; the old set does, which proves each check can see it.
   const has = (d, words) => d.dom.includes(words) || d.dom.includes(words.replace("'", "&#39;"));
-  assert.ok(has(old, "clinic's own server") && !has(fresh, "clinic's own server"), "the page: old set should show it, new set should not");
-  const oldWords = pdfText(old.pdf), freshWords = pdfText(fresh.pdf);
-  if (oldWords !== null) {
-    const norm = (t) => t.replace(/\s+/g, " ").replace(/[’‘]/g, "'");
-    assert.ok(norm(oldWords).includes("own server"), "the check cannot see the card in the old PDF, so it proves nothing");
-    assert.ok(!norm(freshWords).includes("own server"), "the refreshed PDF still shows the card made private");
-    assert.ok(norm(freshWords).includes("text-message service"), "the refreshed PDF's words were not read");
+  const norm = (t) => t.replace(/\s+/g, " ").replace(/[’‘]/g, "'");
+  for (const query of ["", "view=private"]) {
+    const fresh = draw(again.text, { pdf: true, query }), old = draw(first.text, { pdf: true, query });
+    assert.ok(has(old, "clinic's own server"), query + ": the old page should show the card");
+    assert.ok(!has(fresh, "clinic's own server"), query + ": the refreshed page still shows the card made private");
+    const oldWords = pdfText(old.pdf), freshWords = pdfText(fresh.pdf);
+    if (oldWords === null) { console.log("# pdftotext not found: the PDF word checks did not run"); continue; }
+    assert.ok(norm(oldWords).includes("own server"), query + ": the check cannot see the card in the old PDF, so it proves nothing");
+    assert.ok(!norm(freshWords).includes("own server"), query + ": the refreshed PDF still shows the card made private");
+    assert.ok(norm(freshWords).includes("text-message service"), query + ": the refreshed PDF's words were not read");
   }
   // A shared copy that still holds a private card is refused and draws nothing of it.
   const bad = first.text.replace("## Still open", "### leak | decision | IT v1\nPRIVATE-MARKER-7731\n- when: Approved 10 Oct\n- private: yes\n\n## Still open")

@@ -62,7 +62,7 @@
   // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only; after the colon
   // come one or more spaces or tabs (map-format.md, "How lines are read").
   function field(line) {
-    var m = /^- ([a-z]+):(?:[ \t]+(\S.*)?)?$/.exec(line);   // after the spaces or tabs, the value starts with a visible character
+    var m = /^- ([a-z]+):(?:[ \t]+([^\s\p{Cf}].*)?)?$/u.exec(line);   // after the spaces or tabs, a visible character starts the value
     return m ? [m[1], m[2] || ""] : null;
   }
 
@@ -104,7 +104,7 @@
       var line = raw.replace(/[ \t]+$/, "");
       if (!line.trim()) return;
       if (/^\s/.test(line)) { say(n, "the line starts with a space or a tab. Every line starts at the left edge, so nothing indented is read as something else."); return; }
-      if (/^#{1,3}\s/.test(line) && !/^#{1,3} \S/.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
+      if (/^#{1,3}[\s\p{Cf}]/u.test(line) && !/^#{1,3} [^\s\p{Cf}]/u.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
       if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
 
       if (!sawTitle) {
@@ -298,9 +298,11 @@
     });
     var shared = out.join("\n");
     var problems = read(shared).problems.slice();
-    // Words are compared as a reader sees them: the same letters in any case, whether an accent is stored with
-    // its letter or after it, and look-alike forms (full-width letters, ligatures) folded together (NFKC).
-    var fold = function (t) { return String(t).normalize("NFKC").toLowerCase().normalize("NFKC"); };
+    // Words are compared as a reader sees them, one line at a time: the same letters in any case, whether an
+    // accent is stored with its letter or after it, and look-alike forms (full-width letters, ligatures) folded
+    // together (Unicode NFKC, then upper case). A word split across two lines is not found: the owner reads.
+    // Upper case, not lower: lower case turns a final Greek sigma into a different letter, upper case does not.
+    var fold = function (t) { return String(t).normalize("NFKC").toUpperCase().normalize("NFKC"); };
     (words || []).forEach(function (w) {
       w = String(w || "").trim();
       if (!w) return;

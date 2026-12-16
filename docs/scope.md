@@ -27,7 +27,7 @@ skills. His decisions, in order:
 - Reads a project's **approved** documents and lists the decisions in them: what was decided, why, where it
   is written and when it was approved. A draft, a TBD or an open question becomes an **open** card (ADR 0005).
 - Shows the owner the list of cards and links in plain words and waits for a yes before drawing.
-- Writes a **text copy** of each map (`<name>.md`) and draws it with a ready-made page (`<name>.html`) in any
+- Writes a **text copy** of each map (`<name>/map.md`) and draws it with a ready-made page (`<name>/map.html`) in any
   browser: columns of cards, curved lines with short labels, a key, a title and a footer.
 - Marks each card as a **start** (the idea), a **decision**, a **changed** decision (with what it was before),
   a **not doing**, a **later**, or **still open**.

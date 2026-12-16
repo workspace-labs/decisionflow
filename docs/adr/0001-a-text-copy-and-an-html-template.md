@@ -20,7 +20,7 @@ Linux, in any agent, with nothing to install, and be easy to update after every 
 
 ## Decision
 
-Option 3. `<name>.md` is the master. `<name>.html` carries an exact copy and draws it; a PDF or picture is
+Option 3. `map.md` (in the map's own folder) is the master. `map.html` carries an exact copy and draws it; a PDF or picture is
 that page printed by the browser already on the computer. `model.js` reads and refuses; `render.js` draws and
 checks what it drew. Node is used only by the tests.
 

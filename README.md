@@ -24,15 +24,19 @@ The skill is the folder [`skills/decisionflow/`](skills/decisionflow/): its inst
 
 ## What you get
 
-In your project's `docs/decision-maps/`:
+In your project's `docs/decision-maps/`, each map is one folder, `<name>/`:
 
 | File | What it is |
 |---|---|
-| `<name>.md` | the map as short, readable text: the master copy any agent can read and update |
-| `<name>.html` | the page that draws it (open it in Chrome, Edge or Safari) |
-| `<name>.pdf` / `<name>.png` | the map printed: one page the size of the map, or a picture |
-| `shared/` | only complete, approved shared copies, made without the cards you marked private, with their own page files: every file in it may be published |
-| `work/` and `previous/` | new versions while they are made and checked, and the versions they replaced: never current, never shared |
+| `map.md` | the map as short, readable text: the master copy any agent can read and update |
+| `map.html` | the page that draws it (open it in Chrome, Edge or Safari) |
+| `map.pdf` / `map.png` | the map printed: one page the size of the map, or a picture |
+| `decisionflow/` | the page's reader, drawing and fonts |
+
+Next to them: `shared/<name>/` holds only complete shared copies you approved, made without the cards you
+marked private; everything in `shared/` may be published. `work/` holds new versions while they are made and
+checked, and `previous/` the versions they replaced: neither is current, neither is shared. A new version
+replaces the old one by renaming whole folders, so you never see half of one and half of another.
 | `decisionflow/` | the page's reader, drawing and fonts (copied once) |
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
