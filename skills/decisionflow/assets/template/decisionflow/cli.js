@@ -1,69 +1,170 @@
 #!/usr/bin/env node
-/* decisionflow's checks for agents with Node (SKILL.md, steps 4, 6 and 8). Nothing here is needed to view or
-   print a map. Private words are never typed into a command: they are read from private-words.md, so no
-   shell can change them.
+/* decisionflow's command tool for agents with Node (SKILL.md, steps 4, 6, 7 and 8). Nothing here is needed to
+   view a map. Private words are never typed into a command: they are read from private-words.md, so no shell
+   can change them. Every command checks its arguments and stops with a plain reason if one is wrong.
 
      node cli.js check <map.md>
          Reads one text copy. Prints its problems; exits 1 if there are any.
+     node cli.js print <map folder> [<browser>]
+         In a map folder (map.md and map.html with the text pasted, and its decisionflow/ folder): checks that
+         the page carries exactly map.md and draws, then makes map.pdf and map.png from it with the Chrome or
+         Edge on this computer, and writes map.seal, the fingerprints of all four files. Prints made any other
+         way are not sealed, and a shared folder with unsealed prints does not pass the shared check.
      node cli.js share <owner map.md> <private-words.md> <new shared map.md>
-         Makes the shared copy. Writes the new file only if it passes every check; exits 1 otherwise.
+         Makes the shared copy. The private list must exist (it may be empty); the new file must not exist yet.
+         Writes it only if it passes every check; exits 1 otherwise.
      node cli.js shared-check <decision-maps folder>
          Checks every map in <folder>/shared/ against <folder>/private-words.md with this file's own reader.
-         Exits 1, naming each map and line, if any shared map holds a private card or word, does not read,
-         or is not a complete set (map.md, map.html and its decisionflow/ folder). Exits 0 only when every
-         shared map was read and passed. */
+         Exits 0 only when every shared folder is a complete set whose page carries exactly its map.md, whose
+         prints (if any) match their seal, and which holds no card or word on the private list. */
 "use strict";
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
+const { spawnSync } = require("child_process");
 const model = require("./model.js");
 
+const USAGE = ["Use one of:",
+  "  node cli.js check <map.md>",
+  "  node cli.js print <map folder> [<browser>]",
+  "  node cli.js share <owner map.md> <private-words.md> <new shared map.md>",
+  "  node cli.js shared-check <decision-maps folder>"];
+const PAGE_FILES = ["decisionflow/model.js", "decisionflow/layout.js", "decisionflow/render.js", "decisionflow/decisionflow.css",
+  "decisionflow/fonts/PlusJakartaSans-Regular.ttf", "decisionflow/fonts/PlusJakartaSans-SemiBold.ttf",
+  "decisionflow/fonts/PlusJakartaSans-Bold.ttf", "decisionflow/fonts/PlusJakartaSans-ExtraBold.ttf"];
+const BROWSERS = [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
+
 function out(lines) { if (lines.length) console.log(lines.join("\n")); }
-function privateList(file) {
-  return fs.existsSync(file) ? model.readPrivate(fs.readFileSync(file, "utf8")) : { words: [], cards: [] };
+function isFile(f) { try { return fs.statSync(f).isFile(); } catch (e) { return false; } }
+function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch (e) { return false; } }
+function sha(f) { return crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex"); }
+
+// The text the page carries: everything between its two "map" script lines, without the one line break the
+// template puts after the opening line (the page drops it too). null if the page has no such block.
+function embedded(html) {
+  const m = /<script type="text\/markdown" id="map">\r?\n([\s\S]*?)<\/script>/.exec(html);
+  return m ? m[1] : null;
 }
 
-function check(file) {
-  if (!file || !fs.existsSync(file)) { out(["No text copy at " + file + "."]); return 1; }
+// What is wrong with a map folder as a complete set: its text, its page carrying exactly that text, its page
+// files, and its prints matching their seal. Empty when nothing is wrong.
+function setProblems(folder, label) {
+  const p = [];
+  for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
+    if (!isFile(path.join(folder, part))) p.push(label + ": not a complete set, " + part + " is missing (or is not a file).");
+  if (p.length) return p;
+  const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
+  const carried = embedded(fs.readFileSync(path.join(folder, "map.html"), "utf8"));
+  if (carried === null) p.push(label + ": map.html has no map text in it.");
+  else if (carried !== md) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
+  const prints = ["map.pdf", "map.png"].filter((f) => fs.existsSync(path.join(folder, f)));
+  if (prints.length) {
+    const sealFile = path.join(folder, "map.seal");
+    if (!isFile(sealFile)) p.push(label + ": " + prints.join(" and ") + " not sealed. Make the prints with \"cli.js print\".");
+    else {
+      let seal = {};
+      try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); } catch (e) { p.push(label + ": map.seal cannot be read."); }
+      for (const f of ["map.md", "map.html"].concat(prints))
+        if (seal[f] !== sha(path.join(folder, f))) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
+      for (const f of ["map.pdf", "map.png"]) if (seal[f] && !prints.includes(f)) p.push(label + ": " + f + " was sealed but is missing.");
+    }
+  }
+  return p;
+}
+
+function check(args) {
+  if (args.length !== 1) return usage("check takes exactly one text copy.");
+  const file = args[0];
+  if (!isFile(file)) { out(["No text copy at " + file + "."]); return 1; }
   const problems = model.read(fs.readFileSync(file, "utf8")).problems;
   out(problems.length ? problems : ["Reads without a problem."]);
   return problems.length ? 1 : 0;
 }
 
-function share(owner, words, target) {
-  if (!owner || !fs.existsSync(owner)) { out(["No owner's text copy at " + owner + "."]); return 1; }
-  if (!target) { out(["Name the new shared map.md to write."]); return 1; }
-  const r = model.share(fs.readFileSync(owner, "utf8"), privateList(words));
+function browser(given) {
+  if (given) return isFile(given) ? given : null;
+  return BROWSERS.find(isFile) || null;
+}
+function run(b, args) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-print-"));
+  try {
+    return spawnSync(b, ["--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--virtual-time-budget=10000",
+      "--user-data-dir=" + profile].concat(args), { encoding: "utf8", timeout: 120000 });
+  } finally { fs.rmSync(profile, { recursive: true, force: true }); }
+}
+function print(args) {
+  if (args.length < 1 || args.length > 2) return usage("print takes a map folder and, if needed, a browser's path.");
+  const folder = path.resolve(args[0]);
+  if (!isDir(folder)) { out(["No map folder at " + args[0] + "."]); return 1; }
+  for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
+    if (!isFile(path.join(folder, part))) { out(["Not a complete map folder: " + part + " is missing."]); return 1; }
+  const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
+  if (embedded(fs.readFileSync(path.join(folder, "map.html"), "utf8")) !== md) { out(["map.html does not carry exactly map.md. Paste it again first."]); return 1; }
+  const b = browser(args[1]);
+  if (!b) { out([args[1] ? "No browser at " + args[1] + "." : "No Chrome or Edge found. Give its path as the last argument."]); return 1; }
+  const url = "file://" + (folder.startsWith("/") ? "" : "/") + path.join(folder, "map.html").split(path.sep).join("/").split("/").map(encodeURIComponent).join("/").replace(/^\/?([A-Za-z])%3A/, "/$1:");
+  const dom = run(b, ["--dump-dom", url]).stdout || "";
+  const state = (/data-decisionflow="(\w+)"/.exec(dom) || [])[1];
+  if (state !== "ready") { out(["The page did not draw (" + (state || "no answer") + "). Open it in a browser to see why."]); return 1; }
+  const size = (/data-size="(\d+)x(\d+)"/.exec(dom) || []).slice(1);
+  for (const f of ["map.pdf", "map.png", "map.seal"]) fs.rmSync(path.join(folder, f), { force: true });
+  run(b, ["--no-pdf-header-footer", "--print-to-pdf=" + path.join(folder, "map.pdf"), url]);
+  run(b, ["--force-device-scale-factor=2", "--window-size=" + size.join(","), "--screenshot=" + path.join(folder, "map.png"), url]);
+  if (!isFile(path.join(folder, "map.pdf")) || !isFile(path.join(folder, "map.png"))) { out(["The browser did not write both prints."]); return 1; }
+  const seal = {};
+  for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) seal[f] = sha(path.join(folder, f));
+  fs.writeFileSync(path.join(folder, "map.seal"), JSON.stringify(seal, null, 2) + "\n");
+  out(["Printed and sealed: map.pdf, map.png (" + size.join(" x ") + " px)."]);
+  return 0;
+}
+
+function share(args) {
+  if (args.length !== 3) return usage("share takes the owner's map.md, private-words.md and the new shared map.md.");
+  const [owner, words, target] = args;
+  if (!isFile(owner)) { out(["No owner's text copy at " + owner + "."]); return 1; }
+  if (!isFile(words)) { out(["No private list at " + words + ". Create it (it may be empty) before sharing."]); return 1; }
+  if (fs.existsSync(target)) { out(["Something is already at " + target + ". The new shared copy goes into a new work folder; nothing was written."]); return 1; }
+  const r = model.share(fs.readFileSync(owner, "utf8"), model.readPrivate(fs.readFileSync(words, "utf8")));
   out(["Private cards left out: " + (r.removed.join(", ") || "none")]);
   if (r.text === null) { out(r.problems.concat(["Nothing was written."])); return 1; }
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, r.text);
+  fs.writeFileSync(target, r.text, { flag: "wx" });
   out(["Written: " + target]);
   return 0;
 }
 
-function sharedCheck(dir) {
-  const shared = path.join(dir || ".", "shared");
-  if (!fs.existsSync(shared)) { out(["No shared/ folder: nothing is shared."]); return 0; }
-  const list = privateList(path.join(dir || ".", "private-words.md"));
-  const problems = [];
+function sharedCheck(args) {
+  if (args.length !== 1) return usage("shared-check takes exactly the decision-maps folder.");
+  const dir = args[0];
+  if (!isDir(dir)) { out(["No folder at " + dir + "."]); return 1; }
+  const shared = path.join(dir, "shared");
+  if (!fs.existsSync(shared)) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
+  const wordsFile = path.join(dir, "private-words.md");
+  const list = isFile(wordsFile) ? model.readPrivate(fs.readFileSync(wordsFile, "utf8")) : { words: [], cards: [] };
+  const problems = [], withdraw = [];
   let maps = 0;
   for (const name of fs.readdirSync(shared).sort()) {
     const folder = path.join(shared, name);
-    if (!fs.statSync(folder).isDirectory()) { problems.push("shared/" + name + ": a loose file; shared/ holds only map folders."); continue; }
+    if (!isDir(folder)) { problems.push("shared/" + name + ": a loose file; shared/ holds only map folders. Move it out."); continue; }
     maps++;
-    const where = "shared/" + name + "/map.md";
-    for (const part of ["map.md", "map.html", "decisionflow/model.js", "decisionflow/render.js"])
-      if (!fs.existsSync(path.join(folder, part))) problems.push("shared/" + name + ": not a complete set, " + part + " is missing.");
-    if (fs.existsSync(path.join(folder, "map.md"))) problems.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, where));
+    const p = setProblems(folder, "shared/" + name);
+    if (isFile(path.join(folder, "map.md"))) p.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, "shared/" + name + "/map.md"));
+    if (p.length) { problems.push(...p); withdraw.push("shared/" + name); }
   }
-  out(problems.length ? problems.concat(["Withdraw each map named above before anything in shared/ is published."])
-    : [maps + " shared map(s) read and checked: none holds a private card or word."]);
-  return problems.length ? 1 : 0;
+  if (!problems.length) { out([maps + " shared map(s) read and checked: each is a complete, sealed set holding no private card or word."]); return 0; }
+  out(problems.concat(withdraw.length ? ["Withdraw (rename into previous/) before anything in shared/ is published: " + withdraw.join(", ") + "."] : []));
+  return 1;
 }
 
+function usage(why) { out([why].concat(USAGE)); return 2; }
+
 const [cmd, ...args] = process.argv.slice(2);
-const code = cmd === "check" ? check(args[0])
-  : cmd === "share" ? share(args[0], args[1], args[2])
-  : cmd === "shared-check" ? sharedCheck(args[0])
-  : (out(["Use: check <map.md> | share <owner map.md> <private-words.md> <new map.md> | shared-check <decision-maps folder>"]), 2);
-process.exitCode = code;
+process.exitCode = cmd === "check" ? check(args) : cmd === "print" ? print(args) : cmd === "share" ? share(args)
+  : cmd === "shared-check" ? sharedCheck(args) : usage(cmd ? "Unknown command: " + cmd + "." : "No command given.");

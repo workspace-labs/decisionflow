@@ -6,6 +6,14 @@ Use the Chrome or Edge already on the computer. Nothing is installed.
 Print only a page that drew. A page that lists problems prints the problems, not a map. A page with
 **Not for sharing** across its top prints that line too: share only prints of the shared copy.
 
+## With the command tool (Node)
+
+From `docs/decision-maps/`: `node "<cli>" print <map folder>`, where `<cli>` is this skill's
+`assets/template/decisionflow/cli.js`. It finds Chrome or Edge (or takes its path as a last argument), checks
+the page carries exactly `map.md` and draws, writes `map.pdf` and `map.png` into the map folder and seals all
+four files in `map.seal`. **A map in `shared/` must be printed this way**: the shared check refuses prints
+without a matching seal.
+
 ## By hand
 
 Open the map's `map.html`, wait until the map is drawn, then **Print → Save as PDF**. Choose: margins **None**,

@@ -237,3 +237,29 @@ test("the page names the same lines as the reader, even for a file that starts w
     assert.equal(d.problems[0], fromNode, "the page and the reader disagree on the line");
   }
 });
+
+test("cli print makes one-page PDF and picture from the page, seals them, and the shared check accepts only that seal", opts, () => {
+  const { spawnSync } = require("node:child_process");
+  const { TEMPLATE, BROWSER } = require("./support/page.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-seal-"));
+  try {
+    const folder = path.join(dir, "shared", "my prd");          // a space in the path, as in real projects
+    fs.mkdirSync(folder, { recursive: true });
+    fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(folder, "decisionflow"), { recursive: true });
+    const text = example("cedar-clinic-prd.md");
+    fs.writeFileSync(path.join(folder, "map.md"), text);
+    fs.writeFileSync(path.join(folder, "map.html"), fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8")
+      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b));
+    fs.writeFileSync(path.join(dir, "private-words.md"), "");
+    const cli = (...a) => spawnSync(process.execPath, [path.join(TEMPLATE, "decisionflow/cli.js"), ...a], { cwd: dir, encoding: "utf8" });
+    const pr = cli("print", "shared/my prd", BROWSER);
+    assert.equal(pr.status, 0, pr.stdout + pr.stderr);
+    for (const f of ["map.pdf", "map.png", "map.seal"]) assert.ok(fs.existsSync(path.join(folder, f)), f + " missing");
+    assert.equal(cli("shared-check", ".").status, 0);
+    fs.appendFileSync(path.join(folder, "map.pdf"), " ");                  // the PDF is no longer the sealed one
+    const r = cli("shared-check", ".");
+    assert.equal(r.status, 1); assert.match(r.stdout, /map\.pdf is not the file that was sealed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

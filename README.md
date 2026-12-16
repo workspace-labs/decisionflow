@@ -39,6 +39,8 @@ checked, and `previous/` the versions they replaced: neither is current, neither
 replaces the old one by renaming whole folders, so you never see half of one and half of another.
 `private-words.md` is your list of private cards and words: every shared copy, and everything in `shared/`
 before it is published, is checked against it by the skill's own command tool (`decisionflow/cli.js`, Node).
+The tool also makes a map's PDF and picture and seals them, so a shared folder whose page or prints do not
+match its text cannot pass the check.
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
 on them (`so`, `needs a backend`, `waits for`).

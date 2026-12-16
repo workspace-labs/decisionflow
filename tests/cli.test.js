@@ -12,7 +12,11 @@ function project() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-cli-"));
   const put = (folder, text, full = true) => {
     fs.mkdirSync(path.join(dir, folder), { recursive: true });
-    if (full) { fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(dir, folder, "decisionflow"), { recursive: true }); fs.copyFileSync(path.join(TEMPLATE, "map.html"), path.join(dir, folder, "map.html")); }
+    if (full) {
+      fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(dir, folder, "decisionflow"), { recursive: true });
+      const html = fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8").replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b);
+      fs.writeFileSync(path.join(dir, folder, "map.html"), html);
+    }
     fs.writeFileSync(path.join(dir, folder, "map.md"), text);
   };
   const run = (...args) => { const r = spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
@@ -36,6 +40,9 @@ test("share: words come from the file unchanged ($ and apostrophes included); a 
   try {
     const owner = example("cedar-clinic-overview.md").replace("- by: The clinic manager", "- by: $CEDAR_PRIVATE and the clinic manager");
     p.put("maps/overview", owner);
+    // No private list at the path given: nothing is written (a mistyped list never means "nothing is private").
+    let r0 = p.run("share", "maps/overview/map.md", "private-word.md", "work/shared-overview-0/map.md");
+    assert.equal(r0.code, 1); assert.match(r0.out, /No private list at private-word\.md/); assert.ok(!p.exists("work/shared-overview-0/map.md"));
     p.write("private-words.md", "# Private words\n- $CEDAR_PRIVATE\n");
     let r = p.run("share", "maps/overview/map.md", "private-words.md", "work/shared-overview-1/map.md");
     assert.equal(r.code, 1); assert.match(r.out, /line 4: it still holds the private words "\$CEDAR_PRIVATE"/); assert.ok(!p.exists("work/shared-overview-1/map.md"));
@@ -75,5 +82,82 @@ test("shared-check: reads every shared map with its own reader; an incomplete, r
     p.write("private-words.md", "");
     r = p.run("shared-check", ".");
     assert.equal(r.code, 1); assert.match(r.out, /shared\/it: not a complete set/);
+  } finally { p.done(); }
+});
+
+test("arguments: a missing, extra or mistyped argument stops with a plain reason and checks nothing", () => {
+  const p = project();
+  try {
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    for (const args of [[], ["nonsense"], ["check"], ["check", "a", "b"], ["shared-check"], ["share", "a", "b"], ["print"]]) {
+      const r = p.run(...args);
+      assert.equal(r.code, 2, args.join(" ") + ": " + r.out);
+      assert.match(r.out, /Use one of:/);
+    }
+    const typo = p.run("shared-check", "./typo");
+    assert.equal(typo.code, 1); assert.match(typo.out, /No folder at \.\/typo/);
+    const missing = p.run("check", "nothing.md");
+    assert.equal(missing.code, 1); assert.match(missing.out, /No text copy at nothing\.md/);
+  } finally { p.done(); }
+});
+
+test("share never writes over an existing file, the owner's own map included", () => {
+  const p = project();
+  try {
+    p.put("maps/overview", example("cedar-clinic-overview.md"));
+    p.write("private-words.md", "");
+    const before = fs.readFileSync(path.join(p.dir, "maps/overview/map.md"));
+    const r = p.run("share", "maps/overview/map.md", "private-words.md", "maps/overview/map.md");
+    assert.equal(r.code, 1); assert.match(r.out, /Something is already at/);
+    assert.ok(fs.readFileSync(path.join(p.dir, "maps/overview/map.md")).equals(before), "the owner's map changed");
+  } finally { p.done(); }
+});
+
+test("an id such as constructor is an ordinary card, not a private one", () => {
+  const p = project();
+  try {
+    const text = example("cedar-clinic-overview-shared.md").replace(/\bgoal\b/g, "constructor");
+    p.put("shared/overview", text);
+    p.write("private-words.md", "");
+    assert.equal(p.run("shared-check", ".").code, 0);
+    p.write("private-words.md", "- card: constructor\n");
+    assert.match(p.run("shared-check", ".").out, /the card "constructor" is marked private/);
+  } finally { p.done(); }
+});
+
+test("a complete set: every page file is a file, and the page carries exactly map.md", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    assert.equal(p.run("shared-check", ".").code, 0);
+    fs.rmSync(path.join(p.dir, "shared/prd/decisionflow/layout.js"));
+    let r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /layout\.js is missing/);
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    fs.rmSync(path.join(p.dir, "shared/prd/map.html")); fs.mkdirSync(path.join(p.dir, "shared/prd/map.html"));
+    r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /map\.html is missing \(or is not a file\)/);
+    fs.rmSync(path.join(p.dir, "shared/prd"), { recursive: true });
+    // A clean map.md beside a page that still carries the old text (with the private card) fails.
+    p.put("shared/overview", example("cedar-clinic-overview.md"));
+    fs.writeFileSync(path.join(p.dir, "shared/overview/map.md"), example("cedar-clinic-overview-shared.md"));
+    r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /map\.html carries a different text from map\.md/);
+  } finally { p.done(); }
+});
+
+test("prints in shared/ must match their seal: unsealed or stale prints fail", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    fs.writeFileSync(path.join(p.dir, "shared/prd/map.png"), "not a real picture");
+    let r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /map\.png not sealed/);
+    // A seal made for other files does not cover these.
+    fs.writeFileSync(path.join(p.dir, "shared/prd/map.seal"), JSON.stringify({ "map.md": "0", "map.html": "0", "map.png": "0" }));
+    r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /is not the file that was sealed/);
   } finally { p.done(); }
 });

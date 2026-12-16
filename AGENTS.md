@@ -28,7 +28,8 @@ map reads well. After any change to the page, draw the three examples and look a
 - Keep `skills/decisionflow/` clean: it is installed and uploaded as it is. No test files, no printed maps.
 - The look lives in `skills/decisionflow/assets/template/decisionflow/decisionflow.css`. It is the owner's:
   never change the fonts, colours or card shapes without his yes. `tests/contrast.test.js` reads its colours.
-- `cli.js` is the agents' command tool (check, share, shared-check); it only calls `model.js`.
+- `cli.js` is the agents' command tool (check, print, share, shared-check); it calls `model.js` and, for
+  `print`, the browser already on the computer.
 - `model.js` (reading, shared copies) and `layout.js` (the drawing checks as geometry) never touch the page
   (no `document`), so Node can test them; only `render.js` does, and it sets every word with `textContent`,
   never as markup.

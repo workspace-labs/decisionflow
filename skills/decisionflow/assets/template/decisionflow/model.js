@@ -303,7 +303,7 @@
     where = where || "Shared copy";
     var r = read(text);
     if (!r.map) return r.problems.map(function (p) { return where + ": " + p; });
-    var problems = [], ids = {};
+    var problems = [], ids = Object.create(null);   // no inherited names: "constructor" is an ordinary id
     (list.cards || []).forEach(function (id) { ids[id] = true; });
     r.map.columns.forEach(function (c) { c.cards.forEach(function (k) {
       if (ids[k.id]) problems.push(where + ", line " + k.line + ": the card \"" + k.id + "\" is marked private.");

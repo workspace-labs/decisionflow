@@ -74,7 +74,8 @@ else:
 
 1. **Write it down where it lasts.** Add the card's id as `- card: <id>` and its distinctive words (names,
    numbers, places, keys, amounts), one per line starting with `- `, to `docs/decision-maps/private-words.md`.
-   This file is the owner's list of what must never be shared. It stays next to the owner's maps, is never
+   This file is the owner's list of what must never be shared; create it, empty, the first time anything is
+   shared. It stays next to the owner's maps, is never
    copied into `shared/`, and is read again by every later run, so the decision holds even if this update is
    refused, abandoned or cut off, and even if the card is later reworded (its id stays the same).
 2. **Withdraw every shared map that holds them**: run the shared check below and rename each shared map it
@@ -87,8 +88,9 @@ else:
 
 **The shared check:** `node "<cli>" shared-check .` It reads every map in `shared/` with the skill's own
 reader and fails, naming each map and line, if a shared map holds a card or word on the private list, does
-not read, or is not a complete set (`map.md`, `map.html` and its `decisionflow/` folder). It passes only when
-every shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
+not read, or is not a complete set: its `map.md`, a `map.html` that carries exactly that text, all its page
+files, and prints (if any) that match their seal (step 7). It passes only when every shared map was read
+and passed. Run it at the start of every decisionflow run, after any withdrawal,
 and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**
 Without Node, nothing in `shared/` is published: tell the owner the check waits for a computer with Node.
 
@@ -136,10 +138,13 @@ the owner that change and wait for a yes before drawing it.
 
 ### 7. Print, then swap the folder
 
-**Print.** If the map has (or the owner asks for) a PDF or picture, make `map.pdf` and `map.png` in the work
-folder from its `map.html`, with [references/print.md](references/print.md): a PDF is one page the size of
-the map. Look at each before going on: every card, line and label must be there and readable. A print that
-fails stays in the work folder; the current map is not touched.
+**Print.** If the map has (or the owner asks for) a PDF or picture, make them in the work folder with
+`node "<cli>" print work/<name>-<stamp>`: it checks that the page carries exactly `map.md` and draws, then
+makes `map.pdf` (one page the size of the map) and `map.png` with the Chrome or Edge on the computer, and
+writes `map.seal`, the fingerprints of the four files. Without Node, print by hand with
+[references/print.md](references/print.md); such prints are fine for the owner's own maps but are not sealed,
+so they can never go into `shared/`. Look at each print before going on: every card, line and label must be
+there and readable. A print that fails stays in the work folder; the current map is not touched.
 
 **Swap**, in this order, each a single rename of a whole folder (all inside `docs/decision-maps/`):
 
@@ -181,8 +186,8 @@ across its top, and the owner's files stay on the owner's computer.
    also withdraws the shared maps that hold it, step 4), or keep this map unshared. Then start again at
    part 3, from the updated `maps/<name>/map.md`.
 6. **Show the owner the shared text** and wait for a yes before drawing it.
-7. **Draw and print it in its work folder** (step 6, and only the Print part of step 7), and show the owner the
-   shared page. Wait for a yes.
+7. **Draw and print it in its work folder** (step 6, and only the Print part of step 7, with `cli.js print`:
+   a shared map's prints must be sealed), and show the owner the shared page. Wait for a yes.
 8. **Only then rename the work folder to `shared/<name>/`.** If anything above is refused or not approved,
    nothing goes into `shared/`; tell the owner what happened, and leave the work folder for the next try.
    Before anything in `shared/` is published, run the shared check (step 4) once more: it must pass.
