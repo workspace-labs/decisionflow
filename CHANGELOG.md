@@ -19,3 +19,4 @@ First version.
 - `private-words.md` keeps the owner's privacy decisions (card ids and words) across sessions; a shared check of every shared map runs at the start of every run, after any withdrawal and before anything is published.
 - A missing font or a too-wide heading is refused; history days, spaces after a colon and heading spaces follow exact rules.
 - Examples: Cedar Clinic, a made-up booking website (whole project, its shared copy, and the PRD).
+- README hero picture (made with Higgsfield, chosen by the owner from five options in `docs/decisions/hero-options/`).

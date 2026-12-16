@@ -1,6 +1,6 @@
 # decisionflow
 
-![A decisionflow map of a made-up clinic booking website: cards for each decision in four columns, joined by labelled lines](media/example-cedar-clinic-overview.png)
+![decisionflow: a stack of PRD, TRD and meeting documents in front of a glass board where their decisions are pinned as cards joined by threads. "Your documents, as one map."](media/decisionflow-hero.jpg)
 
 **See every decision your project made, and how each one led to the next.**
 
@@ -44,6 +44,8 @@ match its text cannot pass the check.
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
 on them (`so`, `needs a backend`, `waits for`).
+
+![A decisionflow map of a made-up clinic booking website: cards for each decision in four columns, joined by labelled lines](media/example-cedar-clinic-overview.png)
 
 | Card | Means |
 |---|---|
