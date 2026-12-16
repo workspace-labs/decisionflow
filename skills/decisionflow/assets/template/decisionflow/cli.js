@@ -35,14 +35,15 @@ const PAGE_FILES = ["decisionflow/model.js", "decisionflow/layout.js", "decision
   "decisionflow/fonts/PlusJakartaSans-Bold.ttf", "decisionflow/fonts/PlusJakartaSans-ExtraBold.ttf"];
 // Everything a shared map folder may hold, and nothing else: an old print under another name, a note, a copy,
 // anything the check has not accounted for, keeps the folder from passing.
-const ALLOWED = new Set(["map.md", "map.html", "map.pdf", "map.png", "map.seal", "decisionflow", "decisionflow/fonts",
+const ALLOWED_DIRS = new Set(["decisionflow", "decisionflow/fonts"]);
+const ALLOWED = new Set(["map.md", "map.html", "map.pdf", "map.png", "map.seal",
   "decisionflow/cli.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES));
 function everything(folder, base) {
   const out = [];
   for (const name of fs.readdirSync(folder).sort()) {
     const rel = base ? base + "/" + name : name, full = path.join(folder, name);
     out.push(rel);
-    if (isDir(full)) out.push(...everything(full, rel));
+    if (kind(full) === "folder") out.push(...everything(full, rel));
   }
   return out;
 }
@@ -57,6 +58,12 @@ const BROWSERS = [
 function out(lines) { if (lines.length) console.log(lines.join("\n")); }
 function isFile(f) { try { return fs.statSync(f).isFile(); } catch (e) { return false; } }
 function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch (e) { return false; } }
+// What an entry really is, without following a link: "file", "folder", "link", "other", or null if nothing is there.
+function kind(f) {
+  let st;
+  try { st = fs.lstatSync(f); } catch (e) { return null; }
+  return st.isSymbolicLink() ? "link" : st.isFile() ? "file" : st.isDirectory() ? "folder" : "other";
+}
 function sha(f) { return crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex"); }
 
 // The text the page carries: everything between its two "map" script lines, without the one line break the
@@ -70,24 +77,31 @@ function embedded(html) {
 // files, and its prints matching their seal. Empty when nothing is wrong.
 function setProblems(folder, label) {
   const p = [];
-  for (const rel of everything(folder, ""))
-    if (ALLOWED.has(rel)) continue;
+  // Every entry, at any depth, is accounted for by name AND by what it really is (a link is never accepted).
+  for (const rel of everything(folder, "")) {
+    const k = kind(path.join(folder, rel));
+    if (k === "link") p.push(label + ": " + rel + " is a link. A shared map holds real files only.");
+    else if (ALLOWED_DIRS.has(rel)) { if (k !== "folder") p.push(label + ": " + rel + " should be a folder, not a " + k + "."); }
+    else if (ALLOWED.has(rel)) { if (k !== "file") p.push(label + ": " + rel + " should be a file, not a " + k + "."); }
     else if (/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/.test(rel))
       p.push(label + ": " + rel + " is a hidden file the computer added (it can list old file names). Delete it before publishing.");
     else p.push(label + ": " + rel + " does not belong in a shared map. A shared folder holds only its map, page, prints, seal and page files.");
+  }
   for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
-    if (!isFile(path.join(folder, part))) p.push(label + ": not a complete set, " + part + " is missing (or is not a file).");
-  if (p.length) return p;
+    if (kind(path.join(folder, part)) === null) p.push(label + ": not a complete set, " + part + " is missing.");
+  // Without its text and its page there is nothing more to compare; otherwise every other problem is named too.
+  if (kind(path.join(folder, "map.md")) !== "file" || kind(path.join(folder, "map.html")) !== "file") return p;
   const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
   const carried = embedded(fs.readFileSync(path.join(folder, "map.html"), "utf8"));
   if (carried === null) p.push(label + ": map.html has no map text in it.");
   else if (carried !== md) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
-  const prints = ["map.pdf", "map.png"].filter((f) => fs.existsSync(path.join(folder, f)));
-  for (const f of prints) if (!isFile(path.join(folder, f))) p.push(label + ": " + f + " is not a file.");
+  // Prints and seal: anything at these names counts as there (a broken link, a folder), and is judged.
+  const prints = ["map.pdf", "map.png"].filter((f) => kind(path.join(folder, f)) !== null);
   const sealFile = path.join(folder, "map.seal");
-  if (prints.length || fs.existsSync(sealFile)) {
+  if (prints.length || kind(sealFile) !== null) {
     let seal = null;
-    if (!isFile(sealFile)) p.push(label + ": " + (prints.join(" and ") || "the prints") + " not sealed. Make the prints with \"cli.js print\".");
+    if (kind(sealFile) === null) p.push(label + ": " + prints.join(" and ") + " not sealed. Make the prints with \"cli.js print\".");
+    else if (kind(sealFile) !== "file") { /* already named above as the wrong kind of entry */ }
     else {
       try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); } catch (e) { seal = null; }
       const shaped = seal && typeof seal === "object" && !Array.isArray(seal) &&
@@ -96,7 +110,7 @@ function setProblems(folder, label) {
       else {
         for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) {
           const full = path.join(folder, f);
-          if (!isFile(full)) p.push(label + ": " + f + " was sealed but is missing.");
+          if (kind(full) !== "file") p.push(label + ": " + f + " was sealed but is " + (kind(full) === null ? "missing" : "not a file") + ".");
           else if (seal[f] !== sha(full)) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
         }
       }
@@ -171,16 +185,22 @@ function sharedCheck(args) {
   const dir = args[0];
   if (!isDir(dir)) { out(["No folder at " + dir + "."]); return 1; }
   const shared = path.join(dir, "shared");
-  if (!fs.existsSync(shared)) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
+  const sk = kind(shared);
+  if (sk === null) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
+  if (sk !== "folder") { out([shared + " should be a folder, not a " + sk + ". Nothing in it may be published."]); return 1; }
   const wordsFile = path.join(dir, "private-words.md");
   const folders = fs.readdirSync(shared);
   if (folders.length && !isFile(wordsFile)) {
     out(["No private list at " + wordsFile + ". Nothing in shared/ may be published until it exists (it may be empty)."]);
     return 1;
   }
-  const list = isFile(wordsFile) ? model.readPrivate(fs.readFileSync(wordsFile, "utf8")) : { words: [], cards: [] };
+  let list = { words: [], cards: [] };
+  if (isFile(wordsFile)) {
+    try { list = model.readPrivate(fs.readFileSync(wordsFile, "utf8")); }
+    catch (e) { out(["The private list at " + wordsFile + " cannot be read (" + (e.code || e.message) + "). Nothing in shared/ may be published until it can."]); return 1; }
+  }
   const problems = [], withdraw = [];
-  let maps = 0;
+  let maps = 0, sealed = 0;
   for (const name of fs.readdirSync(shared).sort()) {
     const folder = path.join(shared, name);
     if (!isDir(folder)) { problems.push("shared/" + name + ": a loose file; shared/ holds only map folders. Move it out."); continue; }
@@ -193,8 +213,13 @@ function sharedCheck(args) {
       p = ["shared/" + name + ": could not be checked (" + (e.code || e.message) + ")."];
     }
     if (p.length) { problems.push(...p); withdraw.push("shared/" + name); }
+    else if (kind(path.join(folder, "map.seal")) === "file") sealed++;
   }
-  if (!problems.length) { out([maps + " shared map(s) read and checked: each is a complete, sealed set holding no private card or word."]); return 0; }
+  if (!problems.length) {
+    out([maps + " shared map(s) read and checked: each is complete and holds no private card or word. " +
+      (sealed ? sealed + " of them with prints that match their seal; " : "") + (maps - sealed) + " without prints."]);
+    return 0;
+  }
   out(problems.concat(withdraw.length ? ["Withdraw (rename into previous/) before anything in shared/ is published: " + withdraw.join(", ") + "."] : []));
   return 1;
 }

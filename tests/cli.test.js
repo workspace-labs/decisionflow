@@ -137,7 +137,7 @@ test("a complete set: every page file is a file, and the page carries exactly ma
     p.put("shared/prd", example("cedar-clinic-prd.md"));
     fs.rmSync(path.join(p.dir, "shared/prd/map.html")); fs.mkdirSync(path.join(p.dir, "shared/prd/map.html"));
     r = p.run("shared-check", ".");
-    assert.equal(r.code, 1); assert.match(r.out, /map\.html is missing \(or is not a file\)/);
+    assert.equal(r.code, 1); assert.match(r.out, /map\.html should be a file, not a folder/);
     fs.rmSync(path.join(p.dir, "shared/prd"), { recursive: true });
     // A clean map.md beside a page that still carries the old text (with the private card) fails.
     p.put("shared/overview", example("cedar-clinic-overview.md"));
@@ -196,9 +196,50 @@ test("round 9: a shared folder holds only what the check accounts for; a missing
     fs.writeFileSync(path.join(p.dir, "shared/overview/map.md"), example("cedar-clinic-overview.md"));
     r = p.run("shared-check", ".");
     assert.equal(r.code, 1);
-    assert.match(r.out, /shared\/prd: map\.pdf is not a file/);
+    assert.match(r.out, /shared\/prd: map\.pdf should be a file, not a folder/);
     assert.match(r.out, /shared\/prd: map\.seal is not a seal made by "cli\.js print"/);
     assert.match(r.out, /shared\/overview: map\.html carries a different text/);
     assert.ok(!/TypeError|EISDIR|at Object/.test(r.out), r.out);
+  } finally { p.done(); }
+});
+
+test("round 10: every entry is judged by what it really is; links, a file named shared and an unreadable list are named plainly", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/overview", example("cedar-clinic-overview-shared.md"));
+    let r = p.run("shared-check", ".");
+    assert.equal(r.code, 0); assert.match(r.out, /without prints/); assert.ok(!/sealed set/.test(r.out));
+    const fail = (pattern) => { const x = p.run("shared-check", "."); assert.equal(x.code, 1, x.out); assert.match(x.out, pattern); assert.ok(!/Error|at Object|at Module/.test(x.out), x.out); };
+    const f = (rel) => path.join(p.dir, "shared/overview", rel);
+    // Allowed names holding the wrong kind of entry.
+    fs.rmSync(f("decisionflow/cli.js")); fs.mkdirSync(f("decisionflow/cli.js"));
+    fail(/decisionflow\/cli\.js should be a file, not a folder/);
+    fs.rmSync(f("decisionflow/cli.js"), { recursive: true }); fs.copyFileSync(path.join(TEMPLATE, "decisionflow/cli.js"), f("decisionflow/cli.js"));
+    fs.rmSync(f("decisionflow/fonts/OFL-PlusJakartaSans.txt")); fs.mkdirSync(f("decisionflow/fonts/OFL-PlusJakartaSans.txt"));
+    fail(/OFL-PlusJakartaSans\.txt should be a file, not a folder/);
+    fs.rmSync(f("decisionflow/fonts/OFL-PlusJakartaSans.txt"), { recursive: true }); fs.copyFileSync(path.join(TEMPLATE, "decisionflow/fonts/OFL-PlusJakartaSans.txt"), f("decisionflow/fonts/OFL-PlusJakartaSans.txt"));
+    assert.equal(p.run("shared-check", ".").code, 0);
+    // Broken links at the print and seal names count as there, and are refused.
+    for (const name of ["map.pdf", "map.png", "map.seal"]) {
+      fs.symlinkSync(path.join(p.dir, "nowhere-" + name), f(name));
+      fail(new RegExp(name.replace(".", "\\.") + " is a link"));
+      fs.rmSync(f(name));
+    }
+    // A seal that is a folder is named.
+    fs.mkdirSync(f("map.seal"));
+    fail(/map\.seal should be a file, not a folder/);
+    fs.rmSync(f("map.seal"), { recursive: true });
+    // A file where the shared folder should be.
+    fs.renameSync(path.join(p.dir, "shared"), path.join(p.dir, "shared-away"));
+    p.write("shared", "x");
+    fail(/should be a folder, not a file/);
+    fs.rmSync(path.join(p.dir, "shared")); fs.renameSync(path.join(p.dir, "shared-away"), path.join(p.dir, "shared"));
+    // A private list that cannot be read.
+    if (process.platform !== "win32" && process.getuid && process.getuid() !== 0) {
+      fs.chmodSync(path.join(p.dir, "private-words.md"), 0o000);
+      try { fail(/cannot be read \(EACCES\)/); } finally { fs.chmodSync(path.join(p.dir, "private-words.md"), 0o644); }
+    }
+    assert.equal(p.run("shared-check", ".").code, 0);
   } finally { p.done(); }
 });

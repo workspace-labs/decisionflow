@@ -91,7 +91,8 @@ in double quotes, as written here, so a path with spaces stays one path.
 reader and fails, naming each map and line, if a shared map holds a card or word on the private list, does
 not read, or is not a complete set: its `map.md`, a `map.html` that carries exactly that text, all its page
 files, and prints (if any) that match their seal (step 7), and nothing else in the folder (not even a
-hidden `.DS_Store` a Mac adds: delete it, since it can list old file names). With anything in
+hidden `.DS_Store` a Mac adds: delete it, since it can list old file names). Every entry must be what its name
+says: a file where a file belongs, a folder where a folder belongs, and never a link. With anything in
 `shared/`, `private-words.md` must exist (it may be empty), or the check fails. It passes only when every
 shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
 and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**
@@ -104,7 +105,7 @@ nobody ever sees half of one version and half of another.
 
 | Folder | What is in it |
 |---|---|
-| `docs/decision-maps/maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them, and its own copy of the page files, `decisionflow/` |
+| `docs/decision-maps/maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them (with `map.seal` when made by `cli.js print`), and its own copy of the page files, `decisionflow/` |
 | `docs/decision-maps/shared/<name>/` | the current shared map, the same files, made without the private cards: only complete sets the owner approved. Published only after the shared check (step 4) passes |
 | `docs/decision-maps/work/<name>-<stamp>/` | a new version while it is made and checked. Never current, never shared |
 | `docs/decision-maps/private-words.md` | the owner's list of private card ids and words (step 4). Never shared |
