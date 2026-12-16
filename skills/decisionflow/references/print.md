@@ -13,8 +13,9 @@ Open the map's `map.html`, wait until the map is drawn, then **Print → Save as
 
 ## From a terminal
 
-Replace `<browser>` with the browser's path, and `<file URL>` with the page's address as the browser shows it
-(`file:///...`, with any space written `%20`).
+Replace `<browser>` with the browser's path, `<file URL>` with the page's address as the browser shows it
+(`file:///...`, with any space written `%20`), and `<folder>` with the full path of the folder that holds that
+page (its work folder): the PDF and the picture are written there, wherever the terminal happens to be.
 
 | System | Usual browser path |
 |---|---|
@@ -25,7 +26,7 @@ Replace `<browser>` with the browser's path, and `<file URL>` with the page's ad
 **PDF** (one page, the map's size):
 
 ```text
-"<browser>" --headless=new --no-pdf-header-footer --virtual-time-budget=10000 --print-to-pdf="map.pdf" "<file URL>"
+"<browser>" --headless=new --no-pdf-header-footer --virtual-time-budget=10000 --print-to-pdf="<folder>/map.pdf" "<file URL>"
 ```
 
 **Picture** (PNG, twice as sharp as the screen): first read the map's size. Open the page and look at the
@@ -38,7 +39,7 @@ Replace `<browser>` with the browser's path, and `<file URL>` with the page's ad
 and find `data-size="...x..."`. Then:
 
 ```text
-"<browser>" --headless=new --hide-scrollbars --virtual-time-budget=10000 --force-device-scale-factor=2 --window-size=<width>,<height> --screenshot="map.png" "<file URL>"
+"<browser>" --headless=new --hide-scrollbars --virtual-time-budget=10000 --force-device-scale-factor=2 --window-size=<width>,<height> --screenshot="<folder>/map.png" "<file URL>"
 ```
 
 On Windows, write the command on one line; in PowerShell, start it with `& ` before the quoted path.
@@ -47,4 +48,6 @@ On Windows, write the command on one line; in PowerShell, start it with `& ` bef
 
 - The page said `data-decisionflow="ready"` (in the `--dump-dom` output). `refused` means fix the text copy.
 - The PDF has one page; the picture shows the whole map, from the title to the footer, nothing cut off.
+- To check that a picture belongs to its text (not an older version), draw the text again the same way on the
+  same computer: the new picture is identical, byte for byte, to the right one.
 - The words are readable at the size it will be seen (a phone needs zooming on a large map; say so).

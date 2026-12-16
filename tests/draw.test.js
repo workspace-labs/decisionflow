@@ -102,6 +102,32 @@ test("the shared copy made by share() carries no private marker: not in its text
   assert.ok(!r.body.replace(/<li>[^<]*<\/li>/g, "").includes("PRIVATE-MARKER-7731"), "the refused page draws the private card");
 });
 
+test("a stale or missing shared picture is caught: a picture must be the one its text draws", opts, () => {
+  // The same text drawn on the same computer gives the same picture, byte for byte, so a picture is checked by
+  // drawing its text again. The refreshed set's picture passes; the old set's picture, or none, fails.
+  const owner = example("cedar-clinic-overview.md");
+  const first = model.share(owner).text;
+  const again = model.share(owner.replace("- alone: The IT document gives no reason or link for it.\n",
+    "- alone: The IT document gives no reason or link for it.\n- private: yes\n"), ["clinic's own server"]).text;
+  assert.ok(first && again && first !== again);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-bundle-"));
+  try {
+    const oldPng = path.join(dir, "old.png"), freshPng = path.join(dir, "fresh.png"), check = path.join(dir, "check.png");
+    draw(first, { png: oldPng });
+    draw(again, { png: freshPng });
+    const belongs = (text, png) => {
+      if (!fs.existsSync(png)) return false;
+      draw(text, { png: check });
+      return fs.readFileSync(check).equals(fs.readFileSync(png));
+    };
+    assert.ok(belongs(again, freshPng), "the refreshed picture does not match its own text");
+    assert.ok(!belongs(again, oldPng), "the old picture passed as the refreshed one");
+    assert.ok(!belongs(again, path.join(dir, "absent.png")), "a missing picture passed");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a shared folder with its own page files draws on its own", opts, () => {
   const shared = example("cedar-clinic-overview-shared.md");
   const prepare = (doc) => {

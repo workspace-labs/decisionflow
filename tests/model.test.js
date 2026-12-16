@@ -319,3 +319,15 @@ test("round 4: a listed Greek word is found in any case, the final sigma include
   const owner = example("cedar-clinic-overview.md").replace("- by: The clinic manager", "- by: ΟΣ-7731 and the clinic manager");
   for (const listed of ["οσ-7731", "ος-7731", "ΟΣ-7731"]) assert.equal(model.share(owner, [listed]).text, null, "not refused for " + listed);
 });
+
+test("round 5: ß and ẞ are one letter to the word check; marks cannot start a heading or a field", () => {
+  const base = example("cedar-clinic-overview.md");
+  for (const [put, listed] of [["STRAẞE-7731", "straße-7731"], ["straße-7731", "STRAẞE-7731"]])
+    assert.equal(model.share(base.replace("- by: The clinic manager", "- by: " + put + " and the clinic manager"), [listed]).text, null, put + " / " + listed);
+  for (const z of ["͏", "️", "́"]) {
+    refused(map().replace("# A map", "# " + z + "A map"), "one space after");
+    refused(map().replace("## One", "## " + z + "One"), "one space after");
+    refused(map({ head: "- about: " + z + "x" }), "another kind of space");
+  }
+  ok(map({ head: "- about: «Quoted» Ünïcode, é and é after a letter" }));
+});

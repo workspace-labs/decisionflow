@@ -34,8 +34,9 @@ A patient books a 20-minute visit
 - **Every line starts at the left edge.** A line that starts with a space or a tab is refused, so nothing
   indented can be read as something else (an indented `- private: yes` is never a title).
 - After the colon of a `- key:` line come one or more ordinary spaces or tabs, then the words, which start
-  with a visible character. Any other space there (a non-breaking space, alone or after a tab) is refused.
-- A heading has exactly one ordinary space after its `#`, `##` or `###`, then a visible character. Two
+  with a visible character: a letter, a digit, a punctuation mark or a symbol (not a joining mark or an
+  invisible character). Any other space there (a non-breaking space, alone or after a tab) is refused.
+- A heading has exactly one ordinary space after its `#`, `##` or `###`, then a visible character (as above). Two
   spaces, a tab, a non-breaking space, or any mix of them, are refused.
 - Lengths are counted in characters as a reader sees them: an accented letter is one, whether it is stored as
   one character or as a letter and an accent; an emoji with a skin tone is one. (This uses the browser's and
@@ -164,9 +165,10 @@ To share a map, make a **shared copy**: a second text file, in `docs/decision-ma
 the private cards and every link that touches them, with `- copy: shared` under the date. `model.js` makes
 it: `share(text, words)` keeps every other line exactly as written (line endings become LF, a byte-order mark
 is dropped, and a removed card takes the blank lines that follow it), and refuses the copy, with nothing to
-write, if it does not read cleanly or still holds any of the listed private `words` anywhere (SKILL.md,
-step 8). Words are compared as a reader sees them: any letter case, an accent stored with its letter or
-after it, and look-alike forms such as full-width letters (Unicode NFKC). The page refuses a shared copy that still holds a card marked private. Neither can know a private
+write, if it does not read cleanly or still holds any of the listed private `words` in any one of its
+lines (SKILL.md, step 8). Words are compared as a reader sees them: any letter case (the Greek final sigma
+and the German ß included), an accent stored with its letter or after it, and look-alike forms such as
+full-width letters (Unicode NFKC). A phrase split across two lines is not found: only reading finds it. The page refuses a shared copy that still holds a card marked private. Neither can know a private
 fact nobody listed, so every line of the shared copy is also read by the agent and the owner before it is
 drawn. The shared copy is checked like any map: if leaving the private cards out
 leaves a card with no link, or anything else breaks, it is refused, and the owner decides what to do.

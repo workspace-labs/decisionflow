@@ -69,9 +69,11 @@ suggestion**. For every card that would stand without a link, say why: the docum
 this map as a visitor, its `from` naming the other document; never `- alone:` for a connection you know).
 Ask which cards are private. Wait for a yes. Change what the owner corrects and show it again.
 
-**The moment the owner marks private a card that is on a shared map**, withdraw that shared map: rename
-`shared/<name>/` to `previous/shared-<name>-<stamp>/` before anything else, even if the update stops later.
-A new shared copy is made in step 8.
+**The moment the owner marks a card private** (here, in step 9, or anywhere else), and before anything
+else: look through every shared map (each `shared/<name>/map.md`) for that card's id and its distinctive
+words, and withdraw each shared map that holds it, the overview and the document maps alike, by renaming
+`shared/<name>/` to `previous/shared-<name>-<stamp>/`. Leave shared maps that do not hold it. This stands even
+if the update is later refused or abandoned. New shared copies are made in step 8.
 
 ### The folders
 
@@ -80,13 +82,15 @@ nobody ever sees half of one version and half of another.
 
 | Folder | What is in it |
 |---|---|
-| `docs/decision-maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them, and its own copy of the page files, `decisionflow/` |
+| `docs/decision-maps/maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them, and its own copy of the page files, `decisionflow/` |
 | `docs/decision-maps/shared/<name>/` | the current shared map, the same files, made without the private cards. Only complete sets the owner approved: everything in `shared/` may be published |
 | `docs/decision-maps/work/<name>-<stamp>/` | a new version while it is made and checked. Never current, never shared |
 | `docs/decision-maps/previous/<name>-<stamp>/` and `previous/shared-<name>-<stamp>/` | the versions that were replaced or withdrawn, each complete, with its own page files so it still opens. Never shared |
 
-`<stamp>` is the date and time, `2026-12-16-0930`. If a folder with that name exists already, add `-2`,
-`-3`, …: a folder is never written into twice.
+`<name>` is the map's name: lower-case letters, digits and `-` (`overview`, `prd`, `it-rules`). The owner's
+maps live under `maps/`, so no name can land in `shared/`, `work/` or `previous/`. `<stamp>` is the date and
+time, `2026-12-16-0930`. If a folder with that name exists already, add `-2`, `-3`, …: a folder is never
+written into twice.
 
 ### 5. Write the text copy
 
@@ -119,13 +123,13 @@ folder from its `map.html`, with [references/print.md](references/print.md): a P
 the map. Look at each before going on: every card, line and label must be there and readable. A print that
 fails stays in the work folder; the current map is not touched.
 
-**Swap**, in this order, each a single rename of a whole folder:
+**Swap**, in this order, each a single rename of a whole folder (all inside `docs/decision-maps/`):
 
 1. If `shared/<name>/` exists, rename it to `previous/shared-<name>-<stamp>/`. A changed owner's map may
    now hold a card marked private, so its old shared copy is withdrawn first; a new shared copy is made in
    step 8.
-2. If `<name>/` exists, rename it to `previous/<name>-<stamp>/`.
-3. Rename the work folder to `<name>/`.
+2. If `maps/<name>/` exists, rename it to `previous/<name>-<stamp>/`.
+3. Rename the work folder to `maps/<name>/`.
 
 If this stops after part 1 or 2, there is no current map (or no shared map) for this name, never a mixed
 one: on the next try, finish the renames from where they stopped; the complete work folder is still there.
@@ -139,10 +143,10 @@ across its top, and the owner's files stay on the owner's computer.
    (names, numbers, places, keys, amounts). Ask the owner for any other word that must not be shared.
 2. **Make sure no old shared copy is still out.** If `shared/<name>/` exists, rename it to
    `previous/shared-<name>-<stamp>/` now (step 7 usually did this already).
-3. **Make the shared copy from the owner's current `<name>/map.md`, every time** (never edit an old shared
+3. **Make the shared copy from the owner's current `maps/<name>/map.md`, every time** (never edit an old shared
    copy), in a new work folder `work/shared-<name>-<stamp>/` with its own page files (as in step 5). With
    Node, this writes nothing unless the copy passes:
-   `node -e "const fs=require('fs'),m=require('<name>/decisionflow/model.js');const r=m.share(fs.readFileSync('<name>/map.md','utf8'),['word one','word two']);console.log(r.removed,r.problems);if(r.text===null)process.exit(1);fs.writeFileSync('<work folder>/map.md',r.text)"`.
+   `node -e "const fs=require('fs'),m=require('./maps/<name>/decisionflow/model.js');const r=m.share(fs.readFileSync('maps/<name>/map.md','utf8'),['word one','word two']);console.log(r.removed,r.problems);if(r.text===null)process.exit(1);fs.writeFileSync('<work folder>/map.md',r.text)"`.
    `share()` removes the private cards and their links, keeps every other line as written, and refuses the
    copy if any listed word is still in any line of it, naming the line, whatever the letter case or the way
    its accents are stored. **Without Node, do not share yet**: removing cards by hand is possible, but a word
@@ -152,8 +156,10 @@ across its top, and the owner's files stay on the owner's computer.
    card's title, `from`, `why`, `was`, `see`, `alone` and label, and every link's label. A private phrase
    split across two lines is not found by the check; only reading finds it.
 5. **If anything private is found, stop.** Nothing is drawn or printed. Show the owner each line and ask:
-   rewrite it in the owner's map (an update: steps 5 to 7, with the owner's yes), mark that card private too,
-   or keep this map unshared. Then start again at part 3.
+   rewrite it in the owner's map, or mark that card private too (either is an update of the owner's map:
+   add or change the line in a new work folder, steps 5 to 7, with the owner's yes; marking a card private
+   also withdraws the shared maps that hold it, step 4), or keep this map unshared. Then start again at
+   part 3, from the updated `maps/<name>/map.md`.
 6. **Show the owner the shared text** and wait for a yes before drawing it.
 7. **Draw and print it in its work folder** (step 6, and only the Print part of step 7), and show the owner the
    shared page. Wait for a yes.
@@ -167,7 +173,8 @@ document is approved or changed. Re-read the documents, then show the owner what
 added, changed, reopened; history lines added; links added or removed), and ask again which cards are private.
 Wait for a yes before writing. Keep every id and every `- was:` line; add, never rewrite history. Until the yes,
 and until the new version is complete in its work folder (steps 5 to 7), the maps already there stay as they
-are. A card whose history would pass 20 `- was:` lines is refused: ask the owner how the card shows it (for
+are, with one exception that cannot wait: if the owner marks a card private, the shared maps that hold it are
+withdrawn at once (step 4). A card whose history would pass 20 `- was:` lines is refused: ask the owner how the card shows it (for
 example, the last values on the card and a `- why:` that points to the document's full Changed lines). Then
 make every shared copy again from the new owner's map (step 8, every part; step 7 has already withdrawn the old one): a card that became private leaves
 the shared copy with its links.
