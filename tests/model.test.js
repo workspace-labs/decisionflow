@@ -75,7 +75,8 @@ test("card lines: three parts, a real kind, an id, a source and a title", () => 
   refused(map({ cards: ["### a | start", "T"] }), "has 2");
   refused(map({ cards: ["### a | start | PRD | v1", "T"] }), "has 4");
   refused(map({ cards: ["### A_1 | start | PRD v1", "T"] }), "only lower-case");
-  refused(map({ cards: ["###  | start | PRD v1", "T"] }), "no id");
+  refused(map({ cards: ["###  | start | PRD v1", "T"] }), "one space after");
+  refused(map({ cards: ["### | start | PRD v1", "T"] }), "has 2");
   refused(map({ cards: ["### a | idea | PRD v1", "T"] }), "not a kind of card");
   refused(map({ cards: ["### a | start |  ", "T"] }), "has 2");
   refused(map({ cards: ["### a | start | PRD v1", "- why: x"] }), "needs its title before");
@@ -113,7 +114,11 @@ test("history: changed needs was, several was lines stay in order, only changed 
   const was = (n) => Array.from({ length: n }, (_, i) => `- was: v${i} (until ${i + 1} Oct)`);
   ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...was(20)] }));
   refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...was(21)] }), "more than 20");
-  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: old"] }), "ends with the day it stopped being true");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: old"] }), "ends with the real day it stopped being true");
+  for (const bad of ["old (until someday)", "old (until 32 Oct)", "old (until 2026-02-30)", "old (until 8 October)"])
+    refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: " + bad] }), "real day");
+  for (const good of ["old (until 8 Oct)", "old (until 8 Oct 2026)", "old (until 2026-10-08)"])
+    ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: " + good] }));
 });
 
 test("links: known ids, not to itself, once per pair in either direction, not out of an open card", () => {
@@ -185,7 +190,9 @@ test("no line may start with a space or tab: an indented privacy line is never a
   refused(map().replace("- date:", "\t- date:"), "starts with a space or a tab");
   ok(map() + "\n   \n\t\n");                                   // lines of only spaces or tabs are blank lines
   ok(map().replace("- when: Approved 8 Oct", "- when:\tApproved 8 Oct"));      // a tab after the colon is read
-  refused(map().replace("- when: Approved 8 Oct", "- when: Approved 8 Oct"), "not \"- key: value\"");
+  refused(map().replace("- when: Approved 8 Oct", "- when:\u00a0Approved 8 Oct"), "another kind of space");
+  refused(map().replace("- date: 2026-10-08", "- date:\t\u00a02026-10-08"), "another kind of space");   // a tab, then a non-breaking space
+  ok(map().replace("- date: 2026-10-08", "- date: \t 2026-10-08"));                                     // spaces and tabs only
 });
 
 test("a draft is never decided; start and open cards carry no approval date", () => {
@@ -237,16 +244,41 @@ test("share() removes every private card and every link that touches one, and no
   assert.equal(r.text, example("cedar-clinic-overview-shared.md"), "the shared example is not what share() makes");
   assert.ok(!r.text.includes("Server keys") && !/^### keys /m.test(r.text));
   assert.equal(model.privates(model.read(r.text).map), 0);
-  // A card made private on a refresh leaves the shared copy with its links.
+  // A card made private on a refresh: if it leaves a card with no link, the shared copy is refused and NO text comes back.
   const refreshed = owner.replace("### login | decision | IT v1, Login\nThe front desk signs in with Microsoft 365\n", "### login | decision | IT v1, Login\nPRIVATE-MARKER-41\n- private: yes\n");
   const again = model.share(refreshed);
   assert.deepEqual(again.removed.sort(), ["keys", "login"]);
-  assert.ok(!again.text.includes("PRIVATE-MARKER-41") && !/-> login|login ->/.test(again.text));
-  // Removing it leaves trd with no link: the shared copy is refused, and the owner decides.
+  assert.equal(again.text, null, "a refused shared copy still returned text to write");
   assert.ok(again.problems.some((p) => p.includes("\"trd\" has no link")));
-  // A private fact written OUTSIDE a private card is not the reader's to know: share() keeps it (SKILL.md step 8 reads for it).
-  const outside = model.share(owner.replace("- by: The clinic manager", "- by: PRIVATE-MARKER-99 and the clinic manager"));
-  assert.ok(outside.text.includes("PRIVATE-MARKER-99"));
-  // A map with problems is not shared at all.
-  assert.equal(model.share("# Broken").text, null);
+  assert.equal(model.share("# Broken").text, null);                 // a map with problems is not shared at all
+});
+
+test("share() refuses a shared copy that still holds a listed private word, anywhere, naming the line", () => {
+  const owner = example("cedar-clinic-overview.md")
+    .replace("- by: The clinic manager", "- by: RND2-KEY-7731 and the clinic manager")
+    .replace("- m4 -> login: desk signs in", "- m4 -> login: RND2-LABEL-7950");
+  const free = model.share(owner);                                  // nothing listed: the reader cannot know
+  assert.ok(free.text.includes("RND2-KEY-7731") && free.text.includes("RND2-LABEL-7950"));
+  const checked = model.share(owner, ["rnd2-key-7731", "RND2-LABEL-7950", " "]);
+  assert.equal(checked.text, null);
+  assert.ok(checked.problems.some((p) => /line 4: it still holds the private words "rnd2-key-7731"/.test(p)), checked.problems.join(" | "));
+  assert.ok(checked.problems.some((p) => p.includes("\"RND2-LABEL-7950\"")));
+  assert.deepEqual(model.share(example("cedar-clinic-overview.md"), ["RND2-KEY-7731", "RND2-LABEL-7950"]).problems, []);
+});
+
+test("share() keeps every untouched line exactly, including blank lines; a removed card takes its own blank lines", () => {
+  const owner = ["# M", "", "", "", "- date: 2026-10-08", "", "## C", "### a | start | S", "A mentions b", "- alone: The documents name no link", "", "",
+    "### b | decision | S", "B", "- when: Approved 1 Oct", "- alone: The documents name no link", "- private: yes", "", "## Links"].join("\r\n");
+  const r = model.share("﻿" + owner);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.removed, ["b"]);
+  assert.equal(r.text, ["# M", "", "", "", "- date: 2026-10-08", "- copy: shared", "", "## C", "### a | start | S", "A mentions b",
+    "- alone: The documents name no link", "", "", "## Links"].join("\n"));
+});
+
+test("headings take exactly one space; only \"## Links\" starts the links", () => {
+  refused(map().replace("## Links", "##  Links"), "one space after");
+  refused(map().replace("# A map", "#  A map"), "one space after");
+  refused(map().replace("## One", "##\tOne"), "one space after");
+  ok(map().replace("## One", "## Links to other maps"));       // a column may be called anything else
 });

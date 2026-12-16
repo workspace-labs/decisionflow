@@ -17,7 +17,9 @@
   // Kinds that carry no approval date: the idea itself, and what is not decided.
   var NO_WHEN = ["start", "open"];
   var DRAFT = /\bdraft\b/i;
-  var UNTIL = /\(until [^()]+\)$/;
+  // The day a value stopped being true: "(until 8 Oct)", "(until 8 Oct 2026)" or "(until 2026-10-08)".
+  var MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+  var UNTIL = new RegExp("\\(until (?:([1-9]|[12]\\d|3[01]) (" + MONTHS + ")(?: \\d{4})?|(\\d{4}-\\d{2}-\\d{2}))\\)$");
   var LIMITS = {
     title: 80, about: 220, selection: 160, by: 60, column: 40, id: 20, from: 40, cardTitle: 90,
     why: 220, when: 60, was: 160, label: 30, see: 60, alone: 80, linkLabel: 18
@@ -49,8 +51,8 @@
   // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only; after the colon
   // come one or more spaces or tabs (map-format.md, "How lines are read").
   function field(line) {
-    var m = /^- ([a-z]+):(?:[ \t]+(.*))?$/.exec(line);
-    return m ? [m[1], (m[2] || "").trim()] : null;
+    var m = /^- ([a-z]+):(?:[ \t]+(\S.*)?)?$/.exec(line);   // after the spaces or tabs, the value starts with a visible character
+    return m ? [m[1], m[2] || ""] : null;
   }
 
   /* Reads the text copy. Returns { map, problems }: map is null when there are problems.
@@ -91,6 +93,7 @@
       var line = raw.replace(/[ \t]+$/, "");
       if (!line.trim()) return;
       if (/^\s/.test(line)) { say(n, "the line starts with a space or a tab. Every line starts at the left edge, so nothing indented is read as something else."); return; }
+      if (/^#{1,3}(?: {2,}|\t)/.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
       if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
 
       if (!sawTitle) {
@@ -103,7 +106,7 @@
 
       if (/^## /.test(line) || line === "##") {
         closeCard();
-        var heading = line.slice(3).trim();
+        var heading = line.slice(3);
         if (heading === "Links") {
           if (linksAt) say(n, "there is a second \"## Links\" section (the first is on line " + linksAt + "); keep all links in one.");
           linksAt = linksAt || n; where = "links"; column = null; return;
@@ -133,6 +136,7 @@
         column.cards.push(card); where = "card"; return;
       }
 
+      if (/^- [a-z]+:/.test(line) && !field(line)) { say(n, "after the colon, write ordinary spaces or tabs and then the words; this line has another kind of space there."); return; }
       if (/^#/.test(line)) { say(n, "only \"# \" (the title), \"## \" (a column or Links) and \"### \" (a card) start a heading."); return; }
 
       if (where === "head") {
@@ -168,7 +172,8 @@
         tooLong(n, "\"" + key + "\"", value, LIMITS[key]);
         if (key === "was") {
           if (card.was.length >= MAX.was) say(n, "the card \"" + card.id + "\" has more than " + MAX.was + " \"- was:\" lines; keep the full history in the document and ask the owner how to show it.");
-          if (!UNTIL.test(value)) say(n, "a \"- was:\" line ends with the day it stopped being true, in brackets: \"20 minutes (until 8 Oct)\".");
+          var u = UNTIL.exec(value);
+          if (!u || (u[3] && !realDate(u[3]))) say(n, "a \"- was:\" line ends with the real day it stopped being true, in brackets: \"20 minutes (until 8 Oct)\", \"(until 8 Oct 2026)\" or \"(until 2026-10-08)\".");
           card.was.push(value); return;
         }
         card[key] = value;
@@ -256,10 +261,14 @@
   function word(card) { return card.label || WORDS[card.kind]; }
 
   /* The shared copy (ADR 0003): the same text without the private cards and every link that touches one, with
-     "- copy: shared" under the title. Everything else is kept as written, line for line, so the owner can
-     compare. Only a map that reads without problems can be shared. It removes what is MARKED private; words
-     elsewhere (the subtitle, a label, another card) are the agent's and the owner's to check (SKILL.md, step 8). */
-  function share(text) {
+     "- copy: shared" under the date. Every other line is kept exactly as written (line endings become LF and a
+     byte-order mark is dropped); a removed card takes the blank lines that follow it.
+     words: the private words the agent and the owner listed (names, numbers, keys) from the removed cards or
+     elsewhere. If any is still in the shared copy, it is refused with the line, because the page cannot know a
+     private fact written outside a private card (SKILL.md, step 8).
+     Returns { text, problems, removed }. text is null whenever there is a problem: nothing is ever written
+     from a refused copy. */
+  function share(text, words) {
     var r = read(text);
     if (!r.map) return { text: null, problems: r.problems, removed: [] };
     var hidden = Object.create(null), removed = [];
@@ -267,7 +276,7 @@
     var out = [], skipping = false, inLinks = false, addedCopy = !!r.map.copy;
     clean(text).split("\n").forEach(function (line) {
       var bare = line.replace(/[ \t]+$/, "");
-      if (/^## /.test(bare)) { skipping = false; inLinks = bare.slice(3).trim() === "Links"; }
+      if (/^## /.test(bare)) { skipping = false; inLinks = bare === "## Links"; }
       if (/^### /.test(bare)) skipping = !!hidden[bare.slice(4).split(" | ")[0].trim()];
       if (skipping) return;
       if (inLinks) {
@@ -277,9 +286,17 @@
       out.push(line);
       if (!addedCopy && /^- date:/.test(bare)) { out.push("- copy: shared"); addedCopy = true; }
     });
-    var shared = out.join("\n").replace(/\n{3,}/g, "\n\n");
-    var check = read(shared);
-    return { text: shared, problems: check.problems, removed: removed };
+    var shared = out.join("\n");
+    var problems = read(shared).problems.slice();
+    (words || []).forEach(function (w) {
+      w = String(w || "").trim();
+      if (!w) return;
+      shared.split("\n").forEach(function (line, i) {
+        if (line.toLowerCase().indexOf(w.toLowerCase()) >= 0)
+          problems.push("Shared copy, line " + (i + 1) + ": it still holds the private words \"" + w + "\". Rewrite that line with the owner, or mark the card private.");
+      });
+    });
+    return { text: problems.length ? null : shared, problems: problems, removed: removed };
   }
 
   var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share };

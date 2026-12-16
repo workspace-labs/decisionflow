@@ -71,7 +71,8 @@ function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "m
       wires: (body.match(/<path [^>]*class="wire/g) || []).length,
       labels: [...body.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => decode(m[1])),
       banner: /class="banner"/.test(body),
-      body
+      body,
+      dom      // the whole page as the browser holds it, the embedded text copy included
     };
     if (pdf) {
       const out = path.join(dir, "map.pdf");
@@ -89,4 +90,21 @@ function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "m
   }
 }
 
-module.exports = { BROWSER, skip, launches, example, draw, ROOT, TEMPLATE };
+// The words of a PDF as a reader would copy them, read with pdftotext when it is on this computer; null when it
+// is not (the caller then says that this check did not run). Only the tests use it; the skill needs nothing.
+const PDFTOTEXT = ["/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext", "/usr/bin/pdftotext"].find((p) => fs.existsSync(p));
+function pdfText(buf) {
+  if (!PDFTOTEXT) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-pdf-"));
+  try {
+    const file = path.join(dir, "map.pdf");
+    fs.writeFileSync(file, buf);
+    const r = spawnSync(PDFTOTEXT, [file, "-"], { encoding: "utf8", timeout: 60000 });
+    assert.equal(r.status, 0, "pdftotext could not read the PDF");
+    return r.stdout;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+module.exports = { pdfText,  BROWSER, skip, launches, example, draw, ROOT, TEMPLATE };

@@ -34,7 +34,9 @@ skills. His decisions, in order:
 - Keeps history: a changed decision keeps every earlier value, oldest first, with its date; a card's id never
   changes, so an update edits the card instead of adding a second one.
 - **Every decision connects:** each card has at least one link, taken from the documents or confirmed by the
-  owner, unless the map holds a single card (ADR 0006).
+  owner, unless the map holds a single card, or the documents connect it to nothing and the owner confirms
+  that (the card then says "Not linked" and why). A connection to another document's decision brings that
+  card onto the map (ADR 0006).
 - A project too big for one map (more than 60 cards) gets maps in parts; an overview that shows only some
   decisions says so on the map.
 - Keeps the owner's **private** cards off anything shared: a copy holding one says "Not for sharing" across

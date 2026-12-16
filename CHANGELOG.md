@@ -14,5 +14,6 @@ First version.
   private card is still in it.
 - Prints one PDF page the size of the map, or a picture, with Chrome or Edge.
 - A card the documents link to nothing says so (`- alone:`), instead of an invented line.
-- `share()` in `model.js` makes the shared copy exactly; a missing font or a too-wide heading is refused.
+- `share()` in `model.js` makes the shared copy, keeping every other line as written, and refuses it (writing nothing) if any listed private word remains; new versions of a map are checked as `.next` files before they replace anything, and old shared files are set aside before a new shared copy is made.
+- A missing font or a too-wide heading is refused; history days, spaces after a colon and heading spaces follow exact rules.
 - Examples: Cedar Clinic, a made-up booking website (whole project, its shared copy, and the PRD).

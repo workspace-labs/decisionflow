@@ -64,27 +64,35 @@ parts (`part 1 of 2`). An overview that shows only some decisions says so in `- 
 
 Before writing any map, show the owner, in plain words, each map's columns, its cards (kind, title, source,
 date) and its links with their labels. Mark every reason or link the documents do not state as **your
-suggestion**. Ask which cards are private. Wait for a yes. Change what the owner corrects and show it again.
+suggestion**. For every card that would stand without a link, say why: the documents name no connection
+(it gets `- alone:` with that reason), or its connection is on another document's map (bring that card onto
+this map as a visitor, its `from` naming the other document; never `- alone:` for a connection you know).
+Ask which cards are private. Wait for a yes. Change what the owner corrects and show it again.
 
 ### 5. Write the text copy
 
-Write `docs/decision-maps/<name>.md` in the exact shape of
+Write it first as `docs/decision-maps/<name>.next.md`, in the exact shape of
 [references/map-format.md](references/map-format.md). Put columns in the order the decisions were made, or
 the order the documents come in. Inside a column, order cards so that linked cards sit side by side, and
 lines between two columns do not cross.
 
 ### 6. Check, then draw
 
-**Check the text copy before writing any page.** With Node:
-`node -e "const m=require('<path>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('<map>.md','utf8')).problems)"`
+**Check the new text copy before writing any page.** With Node:
+`node -e "const m=require('<path>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('<name>.next.md','utf8')).problems)"`
 must print `[]`. Without Node, read it against map-format.md, and at least search it for `<!--` and
 `</script` (in any letter case): the page cannot carry them, so they are never pasted.
 
 Then copy this skill's `assets/template/decisionflow/` folder into `docs/decision-maps/` (once), copy
-`assets/template/map.html` to `docs/decision-maps/<name>.html`, and paste the text copy between its two `map`
-script lines. Change nothing else in the page, its script or its style. Open the page in a browser. It draws
-the map, or lists numbered problems: fix the text copy, check it again, and paste it again until it draws.
-The page has the last word: it also checks what it drew.
+`assets/template/map.html` to `docs/decision-maps/<name>.next.html`, and paste the text copy between its two
+`map` script lines. Change nothing else in the page, its script or its style. Open the page in a browser. It
+draws the map, or lists numbered problems: fix the text copy, check it again, and paste it again until it
+draws. The page has the last word: it also checks what it drew.
+
+**Only when the new page draws**, rename `<name>.next.md` and `<name>.next.html` to `<name>.md` and
+`<name>.html`, replacing the old ones, and make the PDF and picture again (step 7): all four files of a map
+always come from the same text. If it never draws, the map already there stays as it is; tell the owner
+what was refused and leave the `.next` files for the next try.
 
 **If a fix changes what the owner saw** (a card, a reason, a link or its meaning, not only its place), show
 the owner that change and wait for a yes before drawing it.
@@ -97,20 +105,34 @@ Look at the result before handing it over: every card, line and label must be th
 ### 8. Share
 
 Never share a page, text copy, PDF or picture that holds a private card: the page shows **Not for sharing**
-across its top, and the owner's files stay on the owner's computer.
+across its top, and the owner's files stay on the owner's computer. `docs/decision-maps/shared/` holds only
+the current shared copies; every file in it may be published.
 
-1. **Make the shared copy from the owner's copy, every time** (never edit an old shared copy). With Node:
-   `node -e "const m=require('<path>/decisionflow/model.js');const r=m.share(require('fs').readFileSync('<map>.md','utf8'));console.log(r.problems,r.removed);require('fs').writeFileSync('shared/<map>.md',r.text)"`.
-   Without Node, copy the text and delete each card marked `- private: yes` (its `###` line down to the next
-   card or column) and every link line that names its id, then add `- copy: shared` under the date.
-2. **Read every line of the shared copy for private facts**, not only the cards: the title, `about`,
-   `selection`, `by`, each column heading, every card's title, `from`, `why`, `was`, `see`, `alone` and
-   label, and every link's label. For each private card removed, note its distinctive words (names, numbers,
-   places, keys) and search the shared copy for each. Tell the owner what you found.
-3. `docs/decision-maps/shared/` is a folder that stands alone: copy the `decisionflow/` folder into it too,
-   and make `shared/<name>.html` from `map.html` there, so it draws without anything from the owner's folder.
-   Draw and print it the same way (steps 6 and 7).
-4. Show the owner the shared page and wait for a yes before anything is published.
+1. **List the private words.** For each card the owner marked private, write down its distinctive words
+   (names, numbers, places, keys, amounts). Ask the owner for any other word that must not be shared.
+2. **Set the old shared files aside first.** Move this map's files in `shared/` (`<name>.md`, `.html`, `.pdf`,
+   `.png`) into `shared/previous/<date>/`, which is never published. From here on, `shared/` holds nothing
+   for this map until a new copy has passed every part below, so an out-of-date copy that may hold something
+   now private is never left looking current.
+   Then **make the shared copy from the owner's copy, every time** (never edit an old shared copy), as
+   `shared/<name>.next.md`. With Node, this writes nothing unless the copy passes:
+   `node -e "const fs=require('fs'),m=require('<path>/decisionflow/model.js');const r=m.share(fs.readFileSync('<name>.md','utf8'),['word one','word two']);console.log(r.removed,r.problems);if(r.text===null)process.exit(1);fs.writeFileSync('shared/<name>.next.md',r.text)"`.
+   `share()` removes the private cards and their links, keeps every other line as written, and refuses the
+   copy if any listed word is still anywhere in it, naming the line. Without Node, copy the text, delete each
+   card marked `- private: yes` (its `###` line down to the next card or column) and every link line that
+   names its id, add `- copy: shared` under the date, and search the result for each listed word.
+3. **Read every line of it** yourself too: the title, `about`, `selection`, `by`, each column heading, every
+   card's title, `from`, `why`, `was`, `see`, `alone` and label, and every link's label.
+4. **If anything private is found, stop.** Nothing is drawn or printed. Show the owner each line and ask:
+   rewrite it (show the new words and wait for a yes, because it changes what the map says), mark that card
+   private too, or keep this map unshared. Then start again at part 2.
+5. **Show the owner the shared text** and wait for a yes before drawing it.
+6. **Draw it.** Copy the `decisionflow/` folder into `shared/` (once), make `shared/<name>.html` from
+   `map.html`, paste the new text, and check that it draws; then rename `<name>.next.md` to `<name>.md` and
+   print the PDF and picture from it (step 7). The four files in `shared/` come from the same approved text.
+7. **If the shared copy is refused** (a card left with no link, a private word, anything else), nothing new
+   goes into `shared/` and the old files stay in `shared/previous/`. Tell the owner what was refused.
+8. Show the owner the shared page and wait for a yes before anything is published.
 
 ### 9. Keep it current
 
@@ -118,8 +140,11 @@ There is no automatic update in this version: refresh the maps when the owner as
 document is approved or changed. Re-read the documents, then show the owner what changes on each map (cards
 added, changed, reopened; history lines added; links added or removed), and ask again which cards are private.
 Wait for a yes before writing. Keep every id and every `- was:` line; add, never rewrite history. Until the yes,
-the maps already there stay as they are. Then make every shared copy again from the new owner's copy (step 8,
-all four parts): a card that became private leaves the shared copy with its links.
+and until the new text draws (steps 5 and 6, through the `.next` files), the maps already there stay as they
+are. A card whose history would pass 20 `- was:` lines is refused: ask the owner how the card shows it (for
+example, the last values on the card and a `- why:` that points to the document's full Changed lines). Then
+make every shared copy again from the new owner's copy (step 8, every part): a card that became private leaves
+the shared copy with its links.
 
 ## Files
 

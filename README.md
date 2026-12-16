@@ -31,7 +31,7 @@ In your project's `docs/decision-maps/`:
 | `<name>.md` | the map as short, readable text: the master copy any agent can read and update |
 | `<name>.html` | the page that draws it (open it in Chrome, Edge or Safari) |
 | `<name>.pdf` / `<name>.png` | the map printed: one page the size of the map, or a picture |
-| `shared/` | the copies for sharing, made without the cards you marked private, with their own page files |
+| `shared/` | the copies for sharing, made without the cards you marked private, with their own page files; older shared copies are set aside in `shared/previous/`, never published |
 | `decisionflow/` | the page's reader, drawing and fonts (copied once) |
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
@@ -74,8 +74,8 @@ A card the documents link to nothing says so ("Not linked: …"), rather than ge
 
 ## The idea (PRD v2)
 
-### idea | start | PRD v2, Why
-Patients book their own visits
+### goal | start | PRD v2, What it is
+Patients book, move and cancel their own visits
 - why: Today every booking goes through the front desk by phone.
 
 ## What it must do (PRD v2)
@@ -86,7 +86,7 @@ A patient books a 20-minute visit
 - when: Approved 8 Oct
 
 ## Links
-- idea -> m1: so patients
+- goal -> m1: book on a phone
 ```
 
 The whole shape is in [`references/map-format.md`](skills/decisionflow/references/map-format.md).
@@ -120,9 +120,11 @@ folder. Not tested yet.
 ## Try it without an agent
 
 Open [`skills/decisionflow/assets/template/map.html`](skills/decisionflow/assets/template/map.html) in a
-browser. To see an example, paste the text of a file in
-[`skills/decisionflow/examples/`](skills/decisionflow/examples/) between the two `map` lines in that file,
-and reload.
+browser. To see an example, take the text of a file in
+[`skills/decisionflow/examples/`](skills/decisionflow/examples/). **Check it before pasting**: with Node,
+`node -e "console.log(require('./skills/decisionflow/assets/template/decisionflow/model.js').read(require('fs').readFileSync('<file>','utf8')).problems)"`
+must print `[]`; without Node, at least make sure it holds no `<!--` and no `</script` (any letter case),
+which the page cannot carry. Then paste it between the two `map` lines in that file, and reload.
 
 ## What it will not do
 

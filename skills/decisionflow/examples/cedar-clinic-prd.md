@@ -1,5 +1,6 @@
 # Cedar Clinic PRD: what it must do, and why
-- about: The requirements, version 2, approved on 8 October 2026 by the clinic manager. Every decision in it.
+- about: The requirements, version 2, approved on 8 October 2026 by the clinic manager.
+- selection: Why, who it is for, every requirement (M1 to M5), and what is left out, later and open. The dates and success measures are in the PRD itself.
 - by: The clinic manager and the AI agent
 - date: 2026-10-08
 

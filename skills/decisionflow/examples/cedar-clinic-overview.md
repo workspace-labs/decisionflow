@@ -1,6 +1,6 @@
 # Cedar Clinic: how the decisions connect
 - about: The booking website from its approved documents: the requirements (PRD v2, approved 8 Oct) and the IT document (IT v1, approved 10 Oct). The technical document (TRD v5) is still a draft, so it shows only as open.
-- selection: The main decisions only. Every requirement is on the PRD map.
+- selection: The main decisions only. Every requirement (M1 to M5) is on the PRD map; the draft TRD is one open card here.
 - by: The clinic manager and the AI agent
 - date: 2026-10-10
 

@@ -33,10 +33,13 @@ A patient books a 20-minute visit
   ignored everywhere.
 - **Every line starts at the left edge.** A line that starts with a space or a tab is refused, so nothing
   indented can be read as something else (an indented `- private: yes` is never a title).
-- After the colon of a `- key:` line come one or more ordinary spaces or tabs. Any other space (a
-  non-breaking space, for example) makes the line unreadable, and it is refused.
+- After the colon of a `- key:` line come one or more ordinary spaces or tabs, then the words, which start
+  with a visible character. Any other space there (a non-breaking space, alone or after a tab) is refused.
+- A heading has exactly one space after its `#`, `##` or `###`. Two spaces, or a tab, are refused.
 - Lengths are counted in characters as a reader sees them: an accented letter is one, whether it is stored as
-  one character or as a letter and an accent; an emoji with a skin tone is one.
+  one character or as a letter and an accent; an emoji with a skin tone is one. (This uses the browser's and
+  Node's own character rules, `Intl.Segmenter`; where it is missing, which no current browser or Node 16+ is,
+  an accent stored separately counts as a second character.)
 - The text may not hold `<!--` or `</script`: the page that carries it cannot. Write them another way.
 - Every line that is not blank must be one of the lines below, in its place. Anything else is refused with its
   line number. Nothing is guessed.
@@ -56,8 +59,8 @@ The first line that is not blank is the title: `# <title>`, up to 80 characters.
 ## Columns
 
 `## <heading>` starts a column, up to 40 characters. Columns are drawn left to right in the order written:
-1 to 6 columns, 1 to 12 cards in each. The section `## Links` (exactly that word) is not a column; it comes
-last, once.
+1 to 6 columns, 1 to 12 cards in each. The line `## Links` (exactly that, with a capital L) is not a column;
+it comes last, once. `## links` or `## Links to other maps` are ordinary column headings.
 
 ## Cards
 
@@ -92,8 +95,9 @@ Then, in any order:
   **Required on `decision`, `changed`, `not` and `later` cards**: it is the evidence that the card is a
   decision and not a draft. **Refused on `start` and `open` cards**, which have no approval.
 - `- why:` the reason or a short explanation, up to 220 characters.
-- `- was:` what it was before, up to 160 characters, ending with the day it stopped being true in brackets:
-  `20 minutes (until 8 Oct)`. **Required on a `changed` card**, allowed on an `open` card that was decided
+- `- was:` what it was before, up to 160 characters, ending with the real day it stopped being true in
+  brackets: `20 minutes (until 8 Oct)`, `(until 8 Oct 2026)` or `(until 2026-10-08)`. Months are written
+  `Jan` to `Dec`. **Required on a `changed` card**, allowed on an `open` card that was decided
   once and reopened, refused on any other. Write one `- was:` line per earlier value, oldest first, up to 20.
   A later change adds a line; it never replaces one. When a decision is reopened, its last approved value
   becomes a `- was:` line before the title turns into the open question.
@@ -101,8 +105,9 @@ Then, in any order:
   (`The idea`, `Decision`, `Changed`, `Not doing`, `Later`, `Still open`).
 - `- see:` where the decision is shown in another picture, up to 60 characters (`frameflow, screen 6`).
 - `- alone:` why the card has no link, up to 80 characters ("The PRD lists it without a reason or a link").
-  Only when the documents name no connection and the owner confirms it. Shown on the card as
-  "Not linked: …". A card with links may not have it.
+  Only when the documents name no connection at all and the owner confirms it. A connection that leads to
+  another document is not "alone": bring that document's card onto this map as a visitor instead. Shown on
+  the card as "Not linked: …". A card with links may not have it.
 - `- private: yes` marks a card that must not be shared (see below). Any other value is refused.
 
 Each of these appears at most once on a card, except `- was:`.
@@ -123,8 +128,8 @@ Under `## Links`, one line per link:
   open question.
 - **Every card has at least one link**, unless the map holds one card or the card has `- alone:`. A link
   says what the documents say (or what the owner confirmed): never invent a link to satisfy this rule. A
-  decision whose only connections are on another document's map can bring that other card onto this map as
-  a visitor (its `from` names the other document), or stand `- alone:`.
+  decision whose connection is on another document's map brings that other card onto this map as a visitor
+  (its `from` names the other document). `- alone:` is only for a decision the documents connect to nothing.
 
 ### Where a link can go
 
@@ -154,11 +159,13 @@ red line across the top: **Not for sharing**. This page, its `.md` and anything 
 owner's computer.
 
 To share a map, make a **shared copy**: a second text file, in `docs/decision-maps/shared/`, written without
-the private cards and every link that touches them, with `- copy: shared` under the title. `model.js` makes it
-exactly: `share(text)` returns that text and the ids it removed (SKILL.md, step 8). The page refuses a shared
-copy that still holds a card marked private. It cannot know a private fact written anywhere else (the title,
-`about`, a column heading, another card, a label), so every line of the shared copy is read by the agent and
-the owner before it is shared. The shared copy is checked like any map: if leaving the private cards out
+the private cards and every link that touches them, with `- copy: shared` under the date. `model.js` makes
+it: `share(text, words)` keeps every other line exactly as written (line endings become LF, a byte-order mark
+is dropped, and a removed card takes the blank lines that follow it), and refuses the copy, with nothing to
+write, if it does not read cleanly or still holds any of the listed private `words` anywhere (SKILL.md,
+step 8). The page refuses a shared copy that still holds a card marked private. Neither can know a private
+fact nobody listed, so every line of the shared copy is also read by the agent and the owner before it is
+drawn. The shared copy is checked like any map: if leaving the private cards out
 leaves a card with no link, or anything else breaks, it is refused, and the owner decides what to do.
 
 ## Limits

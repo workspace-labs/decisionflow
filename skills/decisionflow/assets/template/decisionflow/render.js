@@ -190,7 +190,7 @@
     Array.prototype.forEach.call(b.querySelectorAll(".col"), function (col, i) {
       var h = col.querySelector("h2");
       if (h.scrollWidth > col.clientWidth + 1)
-        problems.push("The column heading \"" + v.columns[i].title + "\" is wider than its column. Shorten it, or use words with spaces between them.");
+        problems.push("Line " + v.columns[i].line + ": the column heading \"" + v.columns[i].title + "\" is wider than its column. Shorten it, or use words with spaces between them.");
     });
   }
 

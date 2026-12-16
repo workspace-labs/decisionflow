@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const model = require("../skills/decisionflow/assets/template/decisionflow/model.js");
-const { skip, launches, example, draw } = require("./support/page.js");
+const { skip, launches, example, draw, pdfText } = require("./support/page.js");
 
 const opts = { skip };
 
@@ -52,17 +52,37 @@ test("a copy with a private card says Not for sharing; the shared copy does not,
   assert.ok(!shared.body.includes("Server keys"), "the shared page shows the private card");
 });
 
-test("the shared copy made by share() carries no private marker into its text, page or print", opts, () => {
+test("the shared copy made by share() carries no private marker: not in its text, whole page, PDF words or picture source", opts, () => {
   const owner = example("cedar-clinic-overview.md").replace("Server keys are given directly to the IT lead", "PRIVATE-MARKER-7731");
   assert.match(draw(owner).body, /PRIVATE-MARKER-7731/);                 // the owner's own copy shows it
-  const shared = model.share(owner);
-  assert.deepEqual(shared.problems, []);
-  assert.ok(!shared.text.includes("PRIVATE-MARKER-7731"));
-  const d = draw(shared.text, { pdf: true, query: "view=private" });     // an address switch shows nothing more
-  assert.equal(d.state, "ready");
-  assert.ok(!d.body.includes("PRIVATE-MARKER-7731") && !d.pdf.includes("PRIVATE-MARKER-7731"));
+  const check = (text, label) => {
+    for (const query of ["", "view=private"]) {                          // an address switch shows nothing more
+      const d = draw(text, { pdf: true, query });
+      assert.equal(d.state, "ready", label + ": " + d.problems.join(" | "));
+      assert.ok(!d.dom.includes("PRIVATE-MARKER-7731"), label + ": the whole page (text copy included) holds the marker");
+      const words = pdfText(d.pdf);
+      if (words !== null) {
+        assert.ok(words.includes("Microsoft 365") || words.includes("Microsoft"), label + ": the PDF's words were not read");
+        assert.ok(!words.includes("PRIVATE-MARKER-7731"), label + ": the PDF's words hold the marker");
+      }
+    }
+  };
+  const first = model.share(owner);
+  assert.deepEqual(first.problems, []);
+  assert.ok(!first.text.includes("PRIVATE-MARKER-7731"));
+  check(first.text, "first share");
+  // The refresh: the owner marks the server card private too; the shared copy is made again from the owner's copy.
+  const refreshedOwner = owner.replace("- alone: The IT document gives no reason or link for it.\n",
+    "- alone: The IT document gives no reason or link for it.\n- private: yes\n");
+  assert.notEqual(refreshedOwner, owner);
+  const again = model.share(refreshedOwner, ["PRIVATE-MARKER-7731", "clinic's own server"]);
+  assert.deepEqual(again.problems, []);
+  assert.deepEqual(again.removed.sort(), ["keys", "server"]);
+  check(again.text, "refresh");
+  const d = draw(again.text);
+  assert.ok(!d.dom.includes("clinic's own server") && !d.dom.includes("clinic&#39;s own server"), "the refreshed page still shows the card made private");
   // A shared copy that still holds a private card is refused and draws nothing of it.
-  const bad = shared.text.replace("## Still open", "### leak | decision | IT v1\nPRIVATE-MARKER-7731\n- when: Approved 10 Oct\n- private: yes\n\n## Still open")
+  const bad = first.text.replace("## Still open", "### leak | decision | IT v1\nPRIVATE-MARKER-7731\n- when: Approved 10 Oct\n- private: yes\n\n## Still open")
     .replace("## Links\n", "## Links\n- login -> leak\n");
   const r = draw(bad);
   assert.equal(r.state, "refused");
@@ -123,7 +143,7 @@ test("a label too wide for its gap is refused: it would cover a card", opts, () 
 test("a column heading wider than its column is refused; an ordinary long heading wraps", opts, () => {
   const d = draw(wide(6, "W".repeat(40)));
   assert.equal(d.state, "refused");
-  assert.ok(d.problems.some((p) => p.includes("is wider than its column")), d.problems.join(" | "));
+  assert.ok(d.problems.some((p) => /^Line \d+: the column heading "W{40}" is wider than its column/.test(p)), d.problems.join(" | "));
   assert.equal(draw(wide(6, "What it must do in the first release")).state, "ready");
 });
 

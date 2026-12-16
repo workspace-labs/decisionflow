@@ -27,4 +27,6 @@ changes twice.
 - The reader can check that the evidence is written; only the agent and the owner can check it is true.
   SKILL.md makes the agent show every card's source and date to the owner before drawing.
 - A decision changed more than 20 times keeps its full history in its document; the owner decides how the
-  card shows it. Until then the update is refused and the map already there stays.
+  card shows it. Until then the update is refused and the map already there stays: every new version is
+  written as `<name>.next.md` and replaces the map only after it draws (Codex review 2, F06).
+- "(until …)" takes a real day: `8 Oct`, `8 Oct 2026` or `2026-10-08`.
