@@ -103,7 +103,8 @@ function setProblems(folder, label) {
     if (kind(sealFile) === null) p.push(label + ": " + prints.join(" and ") + " not sealed. Make the prints with \"cli.js print\".");
     else if (kind(sealFile) !== "file") { /* already named above as the wrong kind of entry */ }
     else {
-      try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); } catch (e) { seal = null; }
+      try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); }
+      catch (e) { seal = null; if (e.code) p.push(label + ": map.seal cannot be read (" + e.code + ")."); }
       const shaped = seal && typeof seal === "object" && !Array.isArray(seal) &&
         ["map.md", "map.html", "map.pdf", "map.png"].every((f) => typeof seal[f] === "string");
       if (!shaped) p.push(label + ": map.seal is not a seal made by \"cli.js print\". Print again.");
@@ -111,7 +112,11 @@ function setProblems(folder, label) {
         for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) {
           const full = path.join(folder, f);
           if (kind(full) !== "file") p.push(label + ": " + f + " was sealed but is " + (kind(full) === null ? "missing" : "not a file") + ".");
-          else if (seal[f] !== sha(full)) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
+          else {
+            let fingerprint = null;
+            try { fingerprint = sha(full); } catch (e) { p.push(label + ": " + f + " cannot be read (" + (e.code || e.message) + ")."); continue; }
+            if (seal[f] !== fingerprint) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
+          }
         }
       }
     }
@@ -189,7 +194,9 @@ function sharedCheck(args) {
   if (sk === null) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
   if (sk !== "folder") { out([shared + " should be a folder, not a " + sk + ". Nothing in it may be published."]); return 1; }
   const wordsFile = path.join(dir, "private-words.md");
-  const folders = fs.readdirSync(shared);
+  let folders;
+  try { folders = fs.readdirSync(shared); }
+  catch (e) { out([shared + " cannot be read (" + (e.code || e.message) + "). Nothing in it may be published until it can."]); return 1; }
   if (folders.length && !isFile(wordsFile)) {
     out(["No private list at " + wordsFile + ". Nothing in shared/ may be published until it exists (it may be empty)."]);
     return 1;
@@ -203,12 +210,14 @@ function sharedCheck(args) {
   let maps = 0, sealed = 0;
   for (const name of fs.readdirSync(shared).sort()) {
     const folder = path.join(shared, name);
-    if (!isDir(folder)) { problems.push("shared/" + name + ": a loose file; shared/ holds only map folders. Move it out."); continue; }
+    const k = kind(folder);
+    if (k === "link") { problems.push("shared/" + name + ": a link, not a map folder. A shared map is a real folder inside shared/."); withdraw.push("shared/" + name); continue; }
+    if (k !== "folder") { problems.push("shared/" + name + ": a loose " + k + "; shared/ holds only map folders. Move it out."); continue; }
     maps++;
     let p;
     try {
       p = setProblems(folder, "shared/" + name);
-      if (isFile(path.join(folder, "map.md"))) p.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, "shared/" + name + "/map.md"));
+      if (kind(path.join(folder, "map.md")) === "file") p.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, "shared/" + name + "/map.md"));
     } catch (e) {
       p = ["shared/" + name + ": could not be checked (" + (e.code || e.message) + ")."];
     }
@@ -217,7 +226,7 @@ function sharedCheck(args) {
   }
   if (!problems.length) {
     out([maps + " shared map(s) read and checked: each is complete and holds no private card or word. " +
-      (sealed ? sealed + " of them with prints that match their seal; " : "") + (maps - sealed) + " without prints."]);
+      sealed + " with prints that match their seal, " + (maps - sealed) + " without prints."]);
     return 0;
   }
   out(problems.concat(withdraw.length ? ["Withdraw (rename into previous/) before anything in shared/ is published: " + withdraw.join(", ") + "."] : []));

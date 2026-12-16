@@ -209,7 +209,7 @@ test("round 10: every entry is judged by what it really is; links, a file named 
     p.write("private-words.md", "");
     p.put("shared/overview", example("cedar-clinic-overview-shared.md"));
     let r = p.run("shared-check", ".");
-    assert.equal(r.code, 0); assert.match(r.out, /without prints/); assert.ok(!/sealed set/.test(r.out));
+    assert.equal(r.code, 0); assert.match(r.out, /0 with prints that match their seal, 1 without prints/); assert.ok(!/sealed set/.test(r.out));
     const fail = (pattern) => { const x = p.run("shared-check", "."); assert.equal(x.code, 1, x.out); assert.match(x.out, pattern); assert.ok(!/Error|at Object|at Module/.test(x.out), x.out); };
     const f = (rel) => path.join(p.dir, "shared/overview", rel);
     // Allowed names holding the wrong kind of entry.
@@ -241,5 +241,44 @@ test("round 10: every entry is judged by what it really is; links, a file named 
       try { fail(/cannot be read \(EACCES\)/); } finally { fs.chmodSync(path.join(p.dir, "private-words.md"), 0o644); }
     }
     assert.equal(p.run("shared-check", ".").code, 0);
+  } finally { p.done(); }
+});
+
+test("round 11: a linked map folder or map.md is refused without reading its target; an unreadable print or shared folder is named", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "- card: server\n");
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    p.put("elsewhere/overview", example("cedar-clinic-overview-shared.md"));
+    fs.symlinkSync(path.join(p.dir, "elsewhere/overview"), path.join(p.dir, "shared/overview"));
+    let r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /shared\/overview: a link, not a map folder/);
+    assert.ok(!/the card "server"/.test(r.out), "the link's target was read: " + r.out);
+    fs.rmSync(path.join(p.dir, "shared/overview"));
+    // map.md as a link: refused, and the target's private card is not reported as if it were the shared text.
+    fs.rmSync(path.join(p.dir, "shared/prd/map.md"));
+    fs.symlinkSync(path.join(p.dir, "elsewhere/overview/map.md"), path.join(p.dir, "shared/prd/map.md"));
+    r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /shared\/prd: map\.md is a link/); assert.ok(!/the card "server"/.test(r.out), r.out);
+    fs.rmSync(path.join(p.dir, "shared/prd"), { recursive: true });
+    if (process.platform !== "win32" && process.getuid && process.getuid() !== 0) {
+      // An unreadable print is named, and the map's other problems are still named.
+      p.put("shared/prd", example("cedar-clinic-prd.md"));
+      p.write("private-words.md", "");
+      fs.writeFileSync(path.join(p.dir, "shared/prd/map.pdf"), "x"); fs.writeFileSync(path.join(p.dir, "shared/prd/map.png"), "y");
+      fs.writeFileSync(path.join(p.dir, "shared/prd/map.seal"), JSON.stringify({ "map.md": "0", "map.html": "0", "map.pdf": "0", "map.png": "0" }));
+      fs.writeFileSync(path.join(p.dir, "shared/prd/map-old.pdf"), "old");
+      fs.chmodSync(path.join(p.dir, "shared/prd/map.pdf"), 0o000);
+      try {
+        r = p.run("shared-check", ".");
+        assert.equal(r.code, 1);
+        assert.match(r.out, /map\.pdf cannot be read \(EACCES\)/); assert.match(r.out, /map-old\.pdf does not belong/);
+      } finally { fs.chmodSync(path.join(p.dir, "shared/prd/map.pdf"), 0o644); }
+      fs.chmodSync(path.join(p.dir, "shared"), 0o000);
+      try {
+        r = p.run("shared-check", ".");
+        assert.equal(r.code, 1); assert.match(r.out, /cannot be read \(EACCES\)\. Nothing in it may be published/); assert.ok(!/at Object|scandir.*\n\s+at /.test(r.out), r.out);
+      } finally { fs.chmodSync(path.join(p.dir, "shared"), 0o755); }
+    }
   } finally { p.done(); }
 });
