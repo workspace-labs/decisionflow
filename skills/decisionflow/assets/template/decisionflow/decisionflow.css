@@ -1,0 +1,70 @@
+/* decisionflow: the look of every map. Agents never change this file; they write the text copy. */
+@font-face { font-family: "DF Sans"; src: url("fonts/PlusJakartaSans-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "DF Sans"; src: url("fonts/PlusJakartaSans-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "DF Sans"; src: url("fonts/PlusJakartaSans-Bold.ttf") format("truetype"); font-weight: 700; }
+@font-face { font-family: "DF Sans"; src: url("fonts/PlusJakartaSans-ExtraBold.ttf") format("truetype"); font-weight: 800; }
+
+:root {
+  --ink: #1f2328; --body: #3f4650; --mid: #5b6470; --edge: #d6dae0; --paper: #f4f5f7; --dot: #cfd4da;
+  --decision: #1f5fc4; --start: #1f2328; --changed: #0d6b63; --not: #a4221a; --later: #5b4bb0; --open: #9a4a07; --open-bg: #fffaf3;
+  --wire: #8a939e; --col: 300px; --gap: 140px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); }
+body { color: var(--ink); font: 14px/1.45 "DF Sans", system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.board { position: relative; display: inline-block; padding: 30px 40px 26px;
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px; }
+.banner { position: relative; z-index: 2; margin: 0 0 16px; padding: 8px 12px; border-radius: 8px; background: #fde8e6;
+  color: var(--not); font-weight: 700; font-size: 13px; }
+.top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; gap: 40px; margin-bottom: 22px; }
+.top h1 { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: -0.01em; }
+.top p { margin: 4px 0 0; color: var(--mid); font-size: 13px; max-width: 860px; }
+.top p.selection { color: var(--ink); font-weight: 600; }
+.key { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; padding-top: 6px; color: var(--mid); font-size: 12px; max-width: 520px; }
+.key span { white-space: nowrap; }
+.key i { display: inline-block; width: 20px; height: 13px; margin-right: 5px; vertical-align: -2px; border-radius: 4px; border: 1.5px solid var(--edge); background: #fff; }
+.key i.start { border: 2px solid var(--start); }
+.key i.changed { border-left: 4px solid var(--changed); }
+.key i.not { border-left: 4px solid var(--not); }
+.key i.later { border-left: 4px solid var(--later); }
+.key i.open { border: 1.5px dashed var(--open); background: var(--open-bg); }
+
+.cols { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: var(--gap); }
+.col { width: var(--col); flex: none; display: flex; flex-direction: column; gap: 34px; }
+.col h2 { margin: 0 0 -16px; min-height: 18px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mid); }
+
+.card { background: #fff; border: 1.5px solid var(--edge); border-radius: 12px; padding: 11px 14px 10px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.04); overflow-wrap: anywhere; }
+.card .k { display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--decision); }
+.card .k .from { color: var(--mid); letter-spacing: 0.03em; text-align: right; }
+.card h3 { margin: 5px 0 3px; font-size: 15px; line-height: 1.3; font-weight: 700; }
+.card p { margin: 3px 0 0; color: var(--body); font-size: 12.5px; }
+.card .was { color: var(--mid); }
+.card .f { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 7px; padding-top: 6px; border-top: 1px solid #eef0f3; font-size: 11px; color: var(--mid); }
+.card .f .see { font-weight: 600; }
+.card.start { border: 2px solid var(--start); }
+.card.start .k { color: var(--start); }
+.card.changed { border-left: 4px solid var(--changed); }
+.card.changed .k .word { color: var(--changed); }
+.card.not { border-left: 4px solid var(--not); }
+.card.not .k .word { color: var(--not); }
+.card.later { border-left: 4px solid var(--later); }
+.card.later .k .word { color: var(--later); }
+.card.open { border: 1.5px dashed var(--open); background: var(--open-bg); }
+.card.open .k .word { color: var(--open); }
+
+.wires { position: absolute; left: 0; top: 0; z-index: 0; overflow: visible; pointer-events: none; }
+.wire { fill: none; stroke: var(--wire); stroke-width: 1.6; }
+.wire.to-open { stroke-dasharray: 5 4; }
+.head { fill: var(--wire); }
+.label rect { fill: var(--paper); }
+.label text { font: 600 11px "DF Sans", system-ui, sans-serif; fill: var(--mid); }
+
+.foot { position: relative; z-index: 1; margin-top: 26px; font-size: 12px; color: var(--mid); }
+
+.refused { max-width: 760px; margin: 40px auto; padding: 24px 28px; background: #fff; border: 1.5px solid var(--edge); border-radius: 12px; }
+.refused h1 { margin: 0 0 6px; font-size: 20px; }
+.refused li { margin: 6px 0; }
+
+@media print { html, body { background: var(--paper); } }

@@ -1,0 +1,242 @@
+/* decisionflow: reads the text copy of a decision map, or refuses it in plain words.
+   No page access here (no `document`), so the same file runs in a browser and in Node's tests.
+   The shape it reads is documented in references/map-format.md. */
+(function (root) {
+  "use strict";
+
+  var VERSION = "0.1.0";
+
+  var KINDS = ["start", "decision", "changed", "not", "later", "open"];
+  var WORDS = { start: "The idea", decision: "Decision", changed: "Changed", not: "Not doing", later: "Later", open: "Still open" };
+  // A decided card must say when it was approved: the evidence that it is a decision, not a draft (ADR 0005).
+  var NEEDS_WHEN = ["decision", "changed", "not", "later"];
+  // "was" keeps history: required on a changed card, allowed on an open card (a decision reopened).
+  var MAY_HAVE_WAS = ["changed", "open"];
+  var HEAD_KEYS = ["about", "selection", "by", "date", "copy"];
+  var CARD_KEYS = ["why", "when", "was", "label", "see", "private"];
+  var LIMITS = {
+    title: 80, about: 220, selection: 160, by: 60, column: 40, id: 20, from: 40, cardTitle: 90,
+    why: 220, when: 60, was: 160, label: 30, see: 60, linkLabel: 18
+  };
+  var MAX = { columns: 6, cardsPerColumn: 12, cards: 60, links: 120, was: 5 };
+  var ID = /^[a-z0-9-]+$/;
+
+  // Characters are counted as the reader sees them, so "é" or an emoji is one, in Node and in every browser.
+  function count(s) { return Array.from(s).length; }
+
+  function clean(text) {
+    return String(text == null ? "" : text).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  }
+
+  function realDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return false;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var days = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return mo >= 1 && mo <= 12 && d >= 1 && d <= days[mo - 1];
+  }
+
+  // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only.
+  function field(line) {
+    var m = /^- ([a-z]+):(?:[ \t]+(.*))?$/.exec(line);
+    return m ? [m[1], (m[2] || "").trim()] : null;
+  }
+
+  /* Reads the text copy. Returns { map, problems }: map is null when there are problems.
+     Each problem is one plain sentence that names the line it is about. */
+  function read(text) {
+    var lines = clean(text).split("\n");
+    var problems = [];
+    var map = { title: "", about: "", selection: "", by: "", date: "", copy: "", columns: [], links: [] };
+    var where = "top";            // top | head | column | card | links
+    var column = null, card = null, linksAt = 0, sawTitle = false;
+    var cardsById = {};
+
+    function say(n, msg) { problems.push("Line " + n + ": " + msg); }
+    function tooLong(n, what, value, limit) {
+      var c = count(value);
+      if (c > limit) say(n, what + " is " + c + " characters long; the most is " + limit + ".");
+    }
+    function closeCard() {
+      if (!card) return;
+      var at = "Line " + card.line + ": ";
+      if (!card.title) problems.push(at + "the card \"" + card.id + "\" has no title on the line after it.");
+      if (card.kind === "changed" && !card.was.length)
+        problems.push(at + "the changed card \"" + card.id + "\" needs a \"- was:\" line saying what it was before.");
+      if (card.was.length && MAY_HAVE_WAS.indexOf(card.kind) < 0)
+        problems.push(at + "only a changed card or a reopened (open) card has \"- was:\" lines; \"" + card.id + "\" is " + card.kind + ".");
+      if (NEEDS_WHEN.indexOf(card.kind) >= 0 && !card.when)
+        problems.push(at + "the " + card.kind + " card \"" + card.id + "\" needs a \"- when:\" line saying when it was approved, for example \"Approved 8 Oct\". A choice that is not approved yet is an open card.");
+      card = null;
+    }
+
+    lines.forEach(function (raw, i) {
+      var n = i + 1;
+      var line = raw.replace(/\s+$/, "");
+      if (!line) return;
+      if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
+
+      if (!sawTitle) {
+        sawTitle = true; where = "head";
+        var t = /^# (.+)$/.exec(line);
+        if (!t) { say(n, "the map must start with its title, a line that begins with \"# \"."); return; }
+        map.title = t[1].trim(); tooLong(n, "The title", map.title, LIMITS.title);
+        return;
+      }
+
+      if (/^## /.test(line) || line === "##") {
+        closeCard();
+        var heading = line.slice(3).trim();
+        if (heading === "Links") {
+          if (linksAt) say(n, "there is a second \"## Links\" section (the first is on line " + linksAt + "); keep all links in one.");
+          linksAt = linksAt || n; where = "links"; column = null; return;
+        }
+        if (linksAt) say(n, "\"## Links\" must be the last section; this column comes after it.");
+        if (!heading) say(n, "a column needs a heading after \"## \".");
+        tooLong(n, "The column heading", heading, LIMITS.column);
+        column = { title: heading, cards: [], line: n };
+        map.columns.push(column); where = "column"; return;
+      }
+
+      if (/^### /.test(line)) {
+        closeCard();
+        if (where !== "column" && where !== "card") { say(n, "a card must sit under a column (a line that begins with \"## \")."); return; }
+        var parts = line.slice(4).split(" | ").map(function (p) { return p.trim(); });
+        if (parts.length !== 3) { say(n, "a card line has three parts joined by \" | \": id | kind | where it is written. This one has " + parts.length + "."); return; }
+        var id = parts[0], kind = parts[1], from = parts[2];
+        if (!id) say(n, "the card has no id before the first \" | \".");
+        else if (!ID.test(id)) say(n, "the id \"" + id + "\" may use only lower-case letters, digits and \"-\".");
+        tooLong(n, "The id", id, LIMITS.id);
+        if (KINDS.indexOf(kind) < 0) say(n, "\"" + kind + "\" is not a kind of card; use one of: " + KINDS.join(", ") + ".");
+        if (!from) say(n, "the card \"" + id + "\" must say where it is written (the third part), for example \"PRD v2, M7\".");
+        tooLong(n, "Where it is written", from, LIMITS.from);
+        if (id && cardsById[id]) say(n, "the id \"" + id + "\" is already used on line " + cardsById[id].line + ".");
+        card = { id: id, kind: kind, from: from, title: "", why: "", when: "", was: [], label: "", see: "", private: false, line: n, column: map.columns.length - 1, seen: {} };
+        if (id && !cardsById[id]) cardsById[id] = card;
+        column.cards.push(card); where = "card"; return;
+      }
+
+      if (/^#/.test(line)) { say(n, "only \"# \" (the title), \"## \" (a column or Links) and \"### \" (a card) start a heading."); return; }
+
+      if (where === "head") {
+        var h = field(line);
+        if (!h || HEAD_KEYS.indexOf(h[0]) < 0) { say(n, "under the title only \"- about:\", \"- selection:\", \"- by:\", \"- date:\" and \"- copy:\" are read; this line is not one of them."); return; }
+        if (map[h[0]]) { say(n, "\"- " + h[0] + ":\" is written twice."); return; }
+        if (!h[1]) { say(n, "\"- " + h[0] + ":\" is empty; write its words or leave the line out."); return; }
+        if (h[0] === "copy" && h[1] !== "shared") { say(n, "\"- copy:\" takes only \"shared\"."); return; }
+        map[h[0]] = h[1]; if (LIMITS[h[0]]) tooLong(n, "\"" + h[0] + "\"", h[1], LIMITS[h[0]]);
+        return;
+      }
+
+      if (where === "column") { say(n, "under a column heading, write cards (lines that begin with \"### \")."); return; }
+
+      if (where === "card") {
+        var f = field(line);
+        if (!f) {
+          if (/^-/.test(line)) { say(n, "this line begins with \"-\" but is not \"- key: value\"; a card's title may not begin with \"-\"."); return; }
+          if (card.title) { say(n, "the card \"" + card.id + "\" already has its title; put more words in \"- why:\"."); return; }
+          card.title = line.trim(); tooLong(n, "The card title", card.title, LIMITS.cardTitle); return;
+        }
+        if (!card.title) { say(n, "the card \"" + card.id + "\" needs its title before any \"- key:\" line."); return; }
+        var key = f[0], value = f[1];
+        if (CARD_KEYS.indexOf(key) < 0) { say(n, "\"- " + key + ":\" is not read on a card; use why, when, was, label, see or private."); return; }
+        if (key !== "was" && card.seen[key]) { say(n, "\"- " + key + ":\" is written twice on the card \"" + card.id + "\"."); return; }
+        card.seen[key] = true;
+        if (key === "private") {
+          if (value !== "yes") say(n, "\"- private:\" takes only \"yes\"; leave the line out for a shared card.");
+          card.private = value === "yes"; return;
+        }
+        if (!value) { say(n, "\"- " + key + ":\" is empty; write its words or leave the line out."); return; }
+        tooLong(n, "\"" + key + "\"", value, LIMITS[key]);
+        if (key === "was") {
+          if (card.was.length >= MAX.was) say(n, "the card \"" + card.id + "\" has more than " + MAX.was + " \"- was:\" lines.");
+          card.was.push(value); return;
+        }
+        card[key] = value;
+        return;
+      }
+
+      if (where === "links") {
+        var m = /^- (\S+) -> ([^\s:]+)(:(?: (.*))?)?$/.exec(line);
+        if (!m) { say(n, "a link is written \"- from-id -> to-id: label\" (or without \": label\")."); return; }
+        var label = (m[4] || "").trim();
+        if (m[3] && !label) { say(n, "the link has \":\" but no label; write the label or leave the \":\" out."); return; }
+        tooLong(n, "The link's label", label, LIMITS.linkLabel);
+        map.links.push({ from: m[1], to: m[2], label: label, line: n });
+        return;
+      }
+    });
+    closeCard();
+
+    if (!sawTitle) problems.push("The map is empty: write its title on the first line, \"# Title\".");
+    if (!map.date) problems.push("Under the title, write \"- date: YYYY-MM-DD\", the day of the decisions the map shows.");
+    else if (!realDate(map.date)) problems.push("The date \"" + map.date + "\" is not a real day written YYYY-MM-DD.");
+
+    if (!map.columns.length) problems.push("The map has no column: write \"## \" and a heading, then its cards.");
+    if (map.columns.length > MAX.columns) problems.push("The map has " + map.columns.length + " columns; the most is " + MAX.columns + ". Split it into two maps (part 1 of 2, part 2 of 2).");
+    var total = 0, all = [];
+    map.columns.forEach(function (c) {
+      total += c.cards.length; all = all.concat(c.cards);
+      if (!c.cards.length) problems.push("Line " + c.line + ": the column \"" + c.title + "\" has no card.");
+      if (c.cards.length > MAX.cardsPerColumn) problems.push("Line " + c.line + ": the column \"" + c.title + "\" has " + c.cards.length + " cards; the most is " + MAX.cardsPerColumn + ". Split the column.");
+    });
+    if (total > MAX.cards) problems.push("The map has " + total + " cards; the most is " + MAX.cards + ". Split it into two maps (part 1 of 2, part 2 of 2); never leave decisions out.");
+    if (map.links.length > MAX.links) problems.push("The map has " + map.links.length + " links; the most is " + MAX.links + ".");
+
+    if (map.copy === "shared") all.forEach(function (k) {
+      if (k.private) problems.push("Line " + k.line + ": this is the shared copy, but the card \"" + k.id + "\" is marked private. Take the card and its links out of the shared copy.");
+    });
+
+    checkLinks(map, cardsById, problems);
+
+    // Every decision connects (ADR 0006): each card has at least one link, unless the map holds one card.
+    if (total > 1) {
+      var linked = {};
+      map.links.forEach(function (l) { linked[l.from] = linked[l.to] = true; });
+      all.forEach(function (k) {
+        if (k.id && !linked[k.id]) problems.push("Line " + k.line + ": the card \"" + k.id + "\" has no link. Every decision on a map connects to another; link it to the decision it came from or led to, as the documents say.");
+      });
+    }
+
+    all.forEach(function (k) { delete k.seen; });
+    return { map: problems.length ? null : map, problems: problems };
+  }
+
+  /* The link rule (ADR 0002): a card links to a card in the next column on either side, or to the very next
+     card above or below it in its own column. Only those routes can be drawn without touching another card. */
+  function checkLinks(map, cardsById, problems) {
+    var seen = {};
+    map.links.forEach(function (l) {
+      var a = cardsById[l.from], b = cardsById[l.to], at = "Line " + l.line + ": ";
+      if (!a) { problems.push(at + "the link starts at \"" + l.from + "\", but no card has that id."); return; }
+      if (!b) { problems.push(at + "the link goes to \"" + l.to + "\", but no card has that id."); return; }
+      if (a === b) { problems.push(at + "a card cannot link to itself."); return; }
+      var key = [l.from, l.to].sort().join(" ");
+      if (seen[key]) { problems.push(at + "\"" + l.from + "\" and \"" + l.to + "\" are already linked on line " + seen[key] + " (in either direction, two cards are linked once)."); return; }
+      seen[key] = l.line;
+      if (a.kind === "open" && b.kind !== "open")
+        problems.push(at + "the link starts at the open card \"" + a.id + "\"; nothing is decided from an open question. Link into it instead.");
+      var gap = b.column - a.column;
+      if (gap === 0) {
+        var col = map.columns[a.column].cards, ia = col.indexOf(a), ib = col.indexOf(b);
+        if (Math.abs(ia - ib) !== 1)
+          problems.push(at + "\"" + a.id + "\" and \"" + b.id + "\" are in the same column but not next to each other. This release draws only lines it can keep clear of other cards: move one card next to the other.");
+      } else if (Math.abs(gap) !== 1) {
+        problems.push(at + "\"" + a.id + "\" and \"" + b.id + "\" are " + Math.abs(gap) + " columns apart. This release draws only lines it can keep clear of other cards: put them in neighbouring columns.");
+      }
+    });
+  }
+
+  function privates(map) {
+    var n = 0;
+    map.columns.forEach(function (c) { c.cards.forEach(function (k) { if (k.private) n++; }); });
+    return n;
+  }
+
+  function word(card) { return card.label || WORDS[card.kind]; }
+
+  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count };
+  root.Decisionflow = root.Decisionflow || {};
+  root.Decisionflow.model = api;
+  if (typeof module === "object" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);

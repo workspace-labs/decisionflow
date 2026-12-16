@@ -1,0 +1,133 @@
+# decisionflow
+
+![A decisionflow map of a made-up clinic booking website: cards for each decision in four columns, joined by labelled lines](media/example-cedar-clinic-overview.png)
+
+**See every decision your project made, and how each one led to the next.**
+
+An agent skill that draws a project's **decision map**: cards with writing only, one decision each, joined by
+lines that say why one decision led to the next. It shows what was decided, what changed (and what it was
+before), what you decided **not** to do, what comes later, and what is still open. One map for the whole
+project, and one for each document: the meetings, the requirements, the technical choices, the IT rules, the
+design, the decision records.
+
+The agent reads your documents and writes each map as a short text file; a ready-made page draws it in any
+browser, or refuses it with plain reasons. **Only approved decisions are shown as decided**, every card says
+where it is written and when it was approved, and nothing private reaches a copy you share.
+
+The skill is the folder [`skills/decisionflow/`](skills/decisionflow/): its instructions,
+[`SKILL.md`](skills/decisionflow/SKILL.md), and the page that draws a map. **Nothing to install.**
+
+**Version 0.1.0** · [how it was tested](TESTING.md)
+
+---
+
+## What you get
+
+In your project's `docs/decision-maps/`:
+
+| File | What it is |
+|---|---|
+| `<name>.md` | the map as short, readable text: the master copy any agent can read and update |
+| `<name>.html` | the page that draws it (open it in Chrome, Edge or Safari) |
+| `<name>.pdf` / `<name>.png` | the map printed: one page the size of the map, or a picture |
+| `shared/` | the copies safe to share, made without the cards you marked private |
+| `decisionflow/` | the page's reader, drawing and fonts (copied once) |
+
+Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
+on them (`so`, `needs a backend`, `waits for`).
+
+| Card | Means |
+|---|---|
+| **The idea** (dark outline) | where the map starts |
+| **Decision** | decided and approved, with its date |
+| **Changed** (green edge) | approved, then changed and approved again; every earlier value stays on the card |
+| **Not doing** (red edge) | decided not to do |
+| **Later** (purple edge) | decided to do later |
+| **Still open** (dashed) | not decided yet, or reopened |
+
+## How it works
+
+1. The agent finds your documents and tells you each one's state: **Approved**, with its date, or **Draft**.
+2. It lists the decisions in the approved ones, and turns every draft choice, TBD and open question into an
+   open card. It never puts a draft on the map as decided.
+3. It proposes the maps (the whole project, one per document) and shows you every card and link in plain
+   words. Reasons and links your documents do not state are marked as its suggestion. It asks which cards
+   are private. **Nothing is drawn until you say yes.**
+4. It writes the text copy and opens the page. The page lays the map out itself, then checks what it drew:
+   no line through a card, no two lines crossing, no label on top of anything. If something is wrong, it
+   lists numbered problems instead of a messy map, and the agent fixes the text.
+5. It prints a PDF or a picture with the browser you already have.
+6. To share, it makes a **shared copy** without your private cards. Your own copy says **Not for sharing**
+   across its top.
+7. After a new approval or change, ask it to refresh the maps: it shows you what changes and keeps all
+   history.
+
+## The text copy
+
+```markdown
+# Cedar Clinic: how the decisions connect
+- date: 2026-10-10
+
+## The idea (PRD v2)
+
+### idea | start | PRD v2, Why
+Patients book their own visits
+- why: Today every booking goes through the front desk by phone.
+
+## What it must do (PRD v2)
+
+### m1 | decision | PRD v2, M1
+A patient books a 20-minute visit
+- why: Pick a doctor, a day and a free slot.
+- when: Approved 8 Oct
+
+## Links
+- idea -> m1: so patients
+```
+
+The whole shape is in [`references/map-format.md`](skills/decisionflow/references/map-format.md).
+
+## Install
+
+By hand, for Claude Code (macOS or Linux, Bash). The copy refuses an existing folder; back up an existing
+installation before choosing to replace it:
+
+```bash
+skill_root="$HOME/.claude/skills"
+skill_target="$skill_root/decisionflow"
+if [ -e "$skill_target" ] || [ -L "$skill_target" ]; then
+  printf '%s\n' "Already exists: $skill_target. Back it up before updating." >&2
+  false
+else
+  mkdir -p "$skill_root" && cp -R decisionflow/skills/decisionflow "$skill_target"
+fi
+```
+
+**Claude app (chat and Cowork)**: make the zip, then upload it in **Customize → Skills**.
+
+```bash
+cd decisionflow
+mkdir -p dist && (cd skills && zip -r -X -FS ../dist/decisionflow.zip decisionflow -x '*.DS_Store')
+```
+
+**Codex, GitHub Copilot, Cursor and ChatGPT**: where your tool supports agent skills, install the same
+folder. Not tested yet.
+
+## Try it without an agent
+
+Open [`skills/decisionflow/assets/template/map.html`](skills/decisionflow/assets/template/map.html) in a
+browser. To see an example, paste the text of a file in
+[`skills/decisionflow/examples/`](skills/decisionflow/examples/) between the two `map` lines in that file,
+and reload.
+
+## What it will not do
+
+It draws decisions only: screens and user flows belong to frameflow, code to code-diagram, processes to
+workflow-project, product descriptions to introflow, and writing the documents to project-docs. It never
+changes your project outside `docs/decision-maps/`, installs nothing, and uses no network. English only in
+this version.
+
+## Made by
+
+Mohammad and his AI agents at [WorkSpace Labs](https://github.com/workspace-labs). The font is Plus Jakarta
+Sans (SIL Open Font License). MIT License.

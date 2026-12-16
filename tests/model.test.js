@@ -1,0 +1,176 @@
+// The reader's rules, one by one: each good shape is read, each bad one is refused with its line named.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const model = require("../skills/decisionflow/assets/template/decisionflow/model.js");
+const { example } = require("./support/page.js");
+
+// A small valid map, built from parts so a test can change one thing.
+function map({ head = "", cards = null, links = null } = {}) {
+  return [
+    "# A map", "- date: 2026-10-08", head, "",
+    "## One", "",
+    ...(cards || ["### a | start | PRD v1, Why", "The idea", "", "### b | decision | PRD v1, M1", "A decision", "- when: Approved 8 Oct"]),
+    "", "## Links", ...(links || ["- a -> b: so"])
+  ].join("\n");
+}
+const ok = (text) => { const r = model.read(text); assert.deepEqual(r.problems, []); return r.map; };
+const refused = (text, ...parts) => {
+  const r = model.read(text);
+  assert.equal(r.map, null, "expected a refusal");
+  for (const p of parts) assert.ok(r.problems.some((x) => x.includes(p)), `no problem mentions "${p}":\n${r.problems.join("\n")}`);
+  return r.problems;
+};
+
+test("the three examples are read without a problem", () => {
+  for (const f of ["cedar-clinic-overview.md", "cedar-clinic-overview-shared.md", "cedar-clinic-prd.md"]) ok(example(f));
+});
+
+test("a small map is read into columns, cards and links", () => {
+  const m = ok(map());
+  assert.equal(m.title, "A map");
+  assert.equal(m.columns[0].cards.length, 2);
+  assert.deepEqual(m.links.map((l) => [l.from, l.to, l.label]), [["a", "b", "so"]]);
+});
+
+test("a BOM, Windows line endings, trailing spaces and extra blank lines read the same", () => {
+  // Line numbers move with the two blank lines added at the top; everything else must be identical.
+  const strip = (m) => JSON.parse(JSON.stringify(m, (k, v) => (k === "line" ? undefined : v)));
+  const plain = ok(map());
+  const messy = ok("﻿\n\n" + map().split("\n").map((l) => l + "  ").join("\r\n") + "\r\n\r\n");
+  assert.deepEqual(strip(messy), strip(plain));
+});
+
+test("a title, a source or a label may hold the separators as plain text", () => {
+  const m = ok(map({
+    cards: ["### a | start | PRD: M7", "Booking | staff -> review: yes", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"],
+    links: ["- a -> b: then -> review"]
+  }));
+  assert.equal(m.columns[0].cards[0].title, "Booking | staff -> review: yes");
+  assert.equal(m.columns[0].cards[0].from, "PRD: M7");
+  assert.equal(m.links[0].label, "then -> review");
+});
+
+test("lengths are counted in characters a reader sees", () => {
+  const label = "é".repeat(18);
+  ok(map({ links: ["- a -> b: " + label] }));
+  refused(map({ links: ["- a -> b: " + label + "é"] }), "19 characters long; the most is 18");
+  assert.equal(model.count("👍🏽"), 2);   // a skin-tone emoji is two characters to the reader too: counted, not guessed
+});
+
+test("the heading: title first, a real date, no unknown or repeated lines", () => {
+  refused(map().replace("# A map", "A map"), "must start with its title");
+  refused(map().replace("- date: 2026-10-08", "- date: 2026-02-30"), "not a real day");
+  refused(map().replace("- date: 2026-10-08", "- date: 8 Oct"), "not a real day");
+  refused(map().replace("- date: 2026-10-08\n", ""), "write \"- date: YYYY-MM-DD\"");
+  ok(map().replace("- date: 2026-10-08", "- date: 2028-02-29"));
+  refused(map({ head: "- owner: me" }), "only \"- about:\"");
+  refused(map({ head: "- about: x\n- about: y" }), "written twice");
+  refused(map({ head: "- copy: public" }), "takes only \"shared\"");
+});
+
+test("card lines: three parts, a real kind, an id, a source and a title", () => {
+  refused(map({ cards: ["### a | start", "T"] }), "has 2");
+  refused(map({ cards: ["### a | start | PRD | v1", "T"] }), "has 4");
+  refused(map({ cards: ["### A_1 | start | PRD v1", "T"] }), "only lower-case");
+  refused(map({ cards: ["###  | start | PRD v1", "T"] }), "no id");
+  refused(map({ cards: ["### a | idea | PRD v1", "T"] }), "not a kind of card");
+  refused(map({ cards: ["### a | start |  ", "T"] }), "has 2");
+  refused(map({ cards: ["### a | start | PRD v1", "- why: x"] }), "needs its title before");
+  refused(map({ cards: ["### a | start | PRD v1"] }), "has no title");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "Another title"] }), "already has its title");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### a | start | PRD v1", "U"] }), "already used on line");
+  refused(map({ cards: ["### a | start | PRD v1", "#1 priority"] }), "start a heading");
+  refused(map({ cards: ["### a | start | PRD v1", "-not a title"] }), "may not begin with \"-\"");
+});
+
+test("card fields: known keys, once each, not empty, private only yes", () => {
+  const card = (...lines) => map({ cards: ["### a | start | PRD v1", "T", ...lines, "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] });
+  refused(card("- owner: x"), "is not read on a card");
+  refused(card("- why: x", "- why: y"), "written twice");
+  refused(card("- why:"), "is empty");
+  refused(card("- privat: yes"), "is not read on a card");   // a misspelled privacy field fails visibly
+  refused(card("- private: true"), "takes only \"yes\"");
+  ok(card("- see: frameflow, screen 6", "- label: Goal"));
+});
+
+test("a decided card needs when; open and start do not", () => {
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | decision | PRD v1, M1", "B"] }), "needs a \"- when:\" line");
+  for (const kind of ["not", "later", "changed"])
+    refused(map({ cards: ["### a | start | PRD v1", "T", "", `### b | ${kind} | PRD v1, M1`, "B", "- was: old (until 1 Oct)"] }), "needs a \"- when:\"");
+  ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | TRD v5 (draft)", "Which database"] }));
+});
+
+test("history: changed needs was, several was lines stay in order, only changed and open may have them", () => {
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "40 minutes", "- when: Approved 2 Nov"] }), "needs a \"- was:\"");
+  const m = ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v3, M1", "40 minutes", "- when: Approved 2 Nov",
+    "- was: 20 minutes (until 8 Oct)", "- was: 30 minutes (until 2 Nov)"] }));
+  assert.deepEqual(m.columns[0].cards[1].was, ["20 minutes (until 8 Oct)", "30 minutes (until 2 Nov)"]);
+  ok(map({ cards: ["### a | start | PRD v1", "T", "", "### b | open | PRD v4, M1", "How long a visit is", "- was: 40 minutes (until 9 Nov)"] }));
+  refused(map({ cards: ["### a | start | PRD v1", "T", "- was: x"] }), "only a changed card or a reopened");
+  const six = Array.from({ length: 6 }, (_, i) => `- was: v${i}`);
+  refused(map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v9, M1", "B", "- when: Approved 2 Nov", ...six] }), "more than 5");
+});
+
+test("links: known ids, not to itself, once per pair in either direction, not out of an open card", () => {
+  refused(map({ links: ["- a -> z: so"] }), "no card has that id");
+  refused(map({ links: ["- a -> a"] }), "cannot link to itself");
+  refused(map({ links: ["- a -> b: so", "- b -> a: back"] }), "already linked on line");
+  refused(map({ links: ["- a -> b:"] }), "but no label");
+  refused(map({ links: ["- a => b"] }), "a link is written");
+  ok(map({ links: ["- a -> b"] }));
+  refused(map({ cards: ["### a | open | PRD v1", "Q", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"], links: ["- a -> b"] }), "starts at the open card");
+});
+
+test("the link rule: next column or very next card only", () => {
+  const three = (links) => [
+    "# M", "- date: 2026-10-08",
+    "## One", "### a | start | S", "A", "### a2 | decision | S", "A2", "- when: Approved 1 Oct", "### a3 | decision | S", "A3", "- when: Approved 1 Oct",
+    "## Two", "### b | decision | S", "B", "- when: Approved 1 Oct",
+    "## Three", "### c | decision | S", "C", "- when: Approved 1 Oct",
+    "## Links", ...links
+  ].join("\n");
+  ok(three(["- a -> a2", "- a2 -> a3", "- a -> b", "- b -> c"]));
+  ok(three(["- a -> a2", "- a3 -> a2", "- b -> a", "- c -> b"]));       // either direction
+  refused(three(["- a -> a2", "- a -> a3", "- a -> b", "- b -> c"]), "not next to each other");
+  refused(three(["- a -> a2", "- a2 -> a3", "- a -> c", "- b -> c"]), "2 columns apart");
+});
+
+test("every card connects, unless the map has one card", () => {
+  refused(map({ links: [] }), "has no link", "\"a\"", "\"b\"");
+  ok(["# One card", "- date: 2026-10-08", "## Only", "### a | start | Meeting 1", "The idea", "## Links"].join("\n"));
+  ok(["# One card", "- date: 2026-10-08", "## Only", "### a | start | Meeting 1", "The idea"].join("\n"));
+});
+
+test("sections: cards sit under a column, links come last and once, no stray lines", () => {
+  refused(map().replace("## One", ""), "must sit under a column");
+  refused(map() + "\n## Two\n### c | decision | S\nC\n- when: Approved 1 Oct", "must be the last section");
+  refused(map() + "\n## Links\n", "second \"## Links\"");
+  refused(map().replace("## One\n", "## One\nstray words\n"), "under a column heading, write cards");
+  refused(map().replace("## One", "##"), "needs a heading");
+  refused(map().replace("- date: 2026-10-08", "- date: 2026-10-08\n<!-- note -->"), "cannot carry");
+  refused(map().replace("The idea", "The </script> idea"), "cannot carry");
+  refused("", "empty");
+});
+
+test("the shared copy may not hold a private card", () => {
+  const priv = map({ cards: ["### a | start | PRD v1", "T", "", "### b | decision | PRD v1, M1", "SECRET-MARKER-1", "- when: Approved 8 Oct", "- private: yes"] });
+  assert.equal(model.privates(ok(priv)), 1);
+  refused(priv.replace("- date: 2026-10-08", "- date: 2026-10-08\n- copy: shared"), "this is the shared copy");
+  const shared = model.read(example("cedar-clinic-overview-shared.md"));
+  assert.equal(model.privates(shared.map), 0);
+  assert.ok(!example("cedar-clinic-overview-shared.md").includes("Server keys"), "the private card's words are in the shared copy");
+});
+
+test("limits: columns, cards in a column, cards in a map", () => {
+  const cols = (n, per) => {
+    const lines = ["# Big", "- date: 2026-10-08"];
+    for (let c = 0; c < n; c++) { lines.push("## C" + c); for (let k = 0; k < per; k++) lines.push(`### c${c}-${k} | decision | S`, "T", "- when: Approved 1 Oct"); }
+    lines.push("## Links");
+    for (let c = 0; c < n; c++) for (let k = 0; k + 1 < per; k++) lines.push(`- c${c}-${k} -> c${c}-${k + 1}`);
+    return lines.join("\n");
+  };
+  ok(cols(5, 12));                                         // 60 cards: the most
+  refused(cols(7, 1), "7 columns; the most is 6");
+  refused(cols(1, 13), "13 cards; the most is 12");
+  refused(cols(6, 11), "66 cards; the most is 60");
+});
