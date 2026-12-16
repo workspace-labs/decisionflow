@@ -23,8 +23,8 @@ Linux, in any agent, with nothing to install, and be easy to update after every 
 Option 3. `map.md` (in the map's own folder) is the master. `map.html` carries an exact copy and draws it; a PDF or picture is
 that page printed by the browser already on the computer. `model.js` reads and refuses; `render.js` draws and
 checks what it drew. Viewing, drawing and printing need only a browser. Node is used by the tests, and by
-the agent to check a text copy and to make a shared copy (`share()`): without Node, a map can still be drawn
-and printed, but sharing waits (SKILL.md, step 8).
+the agent's command tool (`decisionflow/cli.js`) to check a text copy, make a shared copy and check what is
+shared: without Node, a map can still be drawn and printed, but sharing waits (SKILL.md, steps 4 and 8).
 
 ## Consequences
 

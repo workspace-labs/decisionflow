@@ -227,3 +227,13 @@ test("a picture at the map's size holds the whole map", opts, () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the page names the same lines as the reader, even for a file that starts with a blank line", opts, () => {
+  for (const lead of ["", "\n"]) {
+    const text = lead + example("cedar-clinic-prd.md").replace("## What it must do", "## \u3164What it must do");
+    const fromNode = model.read(text).problems[0];
+    const d = draw(text);
+    assert.equal(d.state, "refused");
+    assert.equal(d.problems[0], fromNode, "the page and the reader disagree on the line");
+  }
+});

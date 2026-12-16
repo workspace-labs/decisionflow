@@ -282,11 +282,34 @@
 
   function word(card) { return card.label || WORDS[card.kind]; }
 
-  /* The owner's private-words list (private-words.md): one word or phrase per "- " line, nothing else read.
-     It is kept next to the owner's maps, never shared, and outlives any one session (SKILL.md, step 4). */
-  function readWords(text) {
-    return clean(text).split("\n").map(function (l) { var m = /^- (.+)$/.exec(l.replace(/[ \t]+$/, "")); return m ? m[1].trim() : ""; })
-      .filter(Boolean);
+  /* The owner's private list (private-words.md), kept next to the owner's maps, never shared, read by every
+     run (SKILL.md, step 4). One entry per "- " line: "- card: <id>" names a card marked private (its id, in
+     any map), anything else is a word or phrase that must never be shared. Other lines are notes. */
+  function readPrivate(text) {
+    var out = { words: [], cards: [] };
+    clean(text).split("\n").forEach(function (l) {
+      var m = /^- (.+)$/.exec(l.replace(/[ \t]+$/, ""));
+      if (!m) return;
+      var c = /^card:\s*([a-z0-9-]+)$/.exec(m[1].trim());
+      if (c) out.cards.push(c[1]); else out.words.push(m[1].trim());
+    });
+    return out;
+  }
+  function readWords(text) { return readPrivate(text).words; }
+
+  /* The shared check for one shared map: problems if it does not read, holds a card whose id is on the private
+     list, or holds a listed word (each named with its line). Empty when it may stay shared. */
+  function checkShared(text, list, where) {
+    where = where || "Shared copy";
+    var r = read(text);
+    if (!r.map) return r.problems.map(function (p) { return where + ": " + p; });
+    var problems = [], ids = {};
+    (list.cards || []).forEach(function (id) { ids[id] = true; });
+    r.map.columns.forEach(function (c) { c.cards.forEach(function (k) {
+      if (ids[k.id]) problems.push(where + ", line " + k.line + ": the card \"" + k.id + "\" is marked private.");
+      if (k.private) problems.push(where + ", line " + k.line + ": the card \"" + k.id + "\" is marked private.");
+    }); });
+    return problems.concat(leaks(text, list.words || [], where));
   }
 
   // Which listed private words a text still holds, as problems naming the line (empty when it holds none).
@@ -338,11 +361,12 @@
     // upper: Σ σ ς → Σ; ẞ ß → SS), whether an accent is stored with its letter or after it, and look-alike
     // forms (full-width letters, ligatures) folded together (Unicode NFKC). A word split across two lines is
     // not found: the owner reads.
-    problems = problems.concat(leaks(shared, words));
+    var list = Array.isArray(words) ? { words: words, cards: [] } : (words || { words: [], cards: [] });
+    problems = problems.concat(checkShared(shared, list).filter(function (p) { return problems.indexOf(p.replace(/^Shared copy: /, "")) < 0; }));
     return { text: problems.length ? null : shared, problems: problems, removed: removed };
   }
 
-  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share, readWords: readWords, leaks: leaks };
+  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share, readWords: readWords, readPrivate: readPrivate, leaks: leaks, checkShared: checkShared };
   root.Decisionflow = root.Decisionflow || {};
   root.Decisionflow.model = api;
   if (typeof module === "object" && module.exports) module.exports = api;

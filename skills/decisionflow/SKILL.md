@@ -72,21 +72,25 @@ Ask which cards are private. Wait for a yes. Change what the owner corrects and 
 **The moment the owner marks a card private** (here, in step 9, or anywhere else), and before anything
 else:
 
-1. **Write it down where it lasts.** Add the card's distinctive words (names, numbers, places, keys, amounts)
-   to `docs/decision-maps/private-words.md`, one per line starting with `- `. This file is the owner's list
-   of words that must never be shared. It stays next to the owner's maps, is never copied into `shared/`,
-   and is read again by every later run, so the decision holds even if this update is refused, abandoned or
-   cut off.
+1. **Write it down where it lasts.** Add the card's id as `- card: <id>` and its distinctive words (names,
+   numbers, places, keys, amounts), one per line starting with `- `, to `docs/decision-maps/private-words.md`.
+   This file is the owner's list of what must never be shared. It stays next to the owner's maps, is never
+   copied into `shared/`, and is read again by every later run, so the decision holds even if this update is
+   refused, abandoned or cut off, and even if the card is later reworded (its id stays the same).
 2. **Withdraw every shared map that holds them**: run the shared check below and rename each shared map it
    names, `shared/<name>/` to `previous/shared-<name>-<stamp>/`, the overview and the document maps alike.
-   Leave the others. New shared copies are made in step 8.
+   Leave the others. Run the check again until it passes. New shared copies are made in step 8.
 
-**The shared check.** Run it at the start of every decisionflow run, after any withdrawal, and before
-anything in `shared/` is published. From `docs/decision-maps/`:
-`node -e "const fs=require('fs');if(!fs.existsSync('shared'))process.exit(0);const dir=fs.readdirSync('shared').find(d=>fs.existsSync('shared/'+d+'/decisionflow/model.js'));if(!dir)process.exit(0);const m=require('./shared/'+dir+'/decisionflow/model.js');const w=fs.existsSync('private-words.md')?m.readWords(fs.readFileSync('private-words.md','utf8')):[];let bad=0;for(const d of fs.readdirSync('shared')){const f='shared/'+d+'/map.md';if(!fs.existsSync(f))continue;const p=m.leaks(fs.readFileSync(f,'utf8'),w,f);if(p.length){bad=1;console.log(p.join('\\n'))}}process.exit(bad)"`
-It prints every shared map that holds a listed word, with the line, and fails. Each map it names is withdrawn
-before anything else happens; nothing in `shared/` is published until the check passes. Without Node, nothing
-in `shared/` is published: tell the owner the check waits for a computer with Node.
+**The commands.** They need Node and use this skill's own `assets/template/decisionflow/cli.js` (here
+`<cli>`, its full path). They never take private words on the command line: words are read from
+`private-words.md`, so no terminal can change them. Run them from `docs/decision-maps/`.
+
+**The shared check:** `node "<cli>" shared-check .` It reads every map in `shared/` with the skill's own
+reader and fails, naming each map and line, if a shared map holds a card or word on the private list, does
+not read, or is not a complete set (`map.md`, `map.html` and its `decisionflow/` folder). It passes only when
+every shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
+and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**
+Without Node, nothing in `shared/` is published: tell the owner the check waits for a computer with Node.
 
 ### The folders
 
@@ -96,9 +100,9 @@ nobody ever sees half of one version and half of another.
 | Folder | What is in it |
 |---|---|
 | `docs/decision-maps/maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them, and its own copy of the page files, `decisionflow/` |
-| `docs/decision-maps/shared/<name>/` | the current shared map, the same files, made without the private cards. Only complete sets the owner approved: everything in `shared/` may be published |
+| `docs/decision-maps/shared/<name>/` | the current shared map, the same files, made without the private cards: only complete sets the owner approved. Published only after the shared check (step 4) passes |
 | `docs/decision-maps/work/<name>-<stamp>/` | a new version while it is made and checked. Never current, never shared |
-| `docs/decision-maps/private-words.md` | the owner's list of words that must never be shared (step 4). Never shared |
+| `docs/decision-maps/private-words.md` | the owner's list of private card ids and words (step 4). Never shared |
 | `docs/decision-maps/previous/<name>-<stamp>/` and `previous/shared-<name>-<stamp>/` | the versions that were replaced or withdrawn, each complete, with its own page files so it still opens. Never shared |
 
 `<name>` is the map's name: lower-case letters, digits and `-` (`overview`, `prd`, `it-rules`). The owner's
@@ -117,8 +121,8 @@ lines between two columns do not cross.
 ### 6. Check, then draw
 
 **Check the text copy before writing any page.** With Node, from `docs/decision-maps/`:
-`node -e "const m=require('./work/<name>-<stamp>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('work/<name>-<stamp>/map.md','utf8')).problems)"`
-must print `[]`. Without Node, read it against map-format.md, and at least search it for `<!--` and
+`node "<cli>" check work/<name>-<stamp>/map.md` must say it reads without a problem (otherwise it lists the
+lines to fix). Without Node, read it against map-format.md, and at least search it for `<!--` and
 `</script` (in any letter case): the page cannot carry them, so they are never pasted.
 
 Then paste the text copy between the two `map` script lines of the work folder's `map.html`. Change nothing
@@ -153,21 +157,21 @@ one: on the next try, finish the renames from where they stopped; the complete w
 Never share a page, text copy, PDF or picture that holds a private card: the page shows **Not for sharing**
 across its top, and the owner's files stay on the owner's computer.
 
-1. **Read the private words.** Run the shared check (step 4). Take every word in `private-words.md`, add the
-   distinctive words of any card marked private that are not listed yet (writing them into the file first),
-   and ask the owner for any other word that must not be shared.
+1. **Bring the private list up to date.** Run the shared check (step 4). Make sure `private-words.md` lists
+   every card marked private (`- card: <id>`) and its distinctive words, and ask the owner for any other word
+   that must not be shared; write them into the file first.
 2. **Make sure no old shared copy is still out.** If `shared/<name>/` exists, rename it to
    `previous/shared-<name>-<stamp>/` now (step 7 usually did this already).
 3. **Make the shared copy from the owner's current `maps/<name>/map.md`, every time** (never edit an old shared
    copy), in a new work folder `work/shared-<name>-<stamp>/` with its own page files (as in step 5). With
-   Node, from `docs/decision-maps/`, this writes nothing unless the copy passes (put every word from part 1
-   in the list):
-   `node -e "const fs=require('fs'),m=require('./maps/<name>/decisionflow/model.js');const r=m.share(fs.readFileSync('maps/<name>/map.md','utf8'),['word one','word two']);console.log(r.removed,r.problems);if(r.text===null)process.exit(1);fs.writeFileSync('<work folder>/map.md',r.text)"`.
-   `share()` removes the private cards and their links, keeps every other line as written, and refuses the
-   copy if any listed word is still in any line of it, naming the line, whatever the letter case or the way
-   its accents are stored. **Without Node, do not share yet**: removing cards by hand is possible, but a word
-   search by hand misses the same word stored another way. Tell the owner the shared copy waits for a
-   computer with Node (or for an agent that has it).
+   Node, from `docs/decision-maps/`:
+   `node "<cli>" share maps/<name>/map.md private-words.md work/shared-<name>-<stamp>/map.md`.
+   It removes the cards marked private and their links, keeps every other line as written, and writes the new
+   file only if it then reads cleanly and holds no card or word on the private list, in any line, whatever the
+   letter case or the way its accents are stored; otherwise it names each line and writes nothing.
+   **Without Node, do not share yet**: removing cards by hand is possible, but a word search by hand misses
+   the same word stored another way. Tell the owner the shared copy waits for a computer with Node (or for an
+   agent that has it).
 4. **Read every line of it** yourself too: the title, `about`, `selection`, `by`, each column heading, every
    card's title, `from`, `why`, `was`, `see`, `alone` and label, and every link's label. A private phrase
    split across two lines is not found by the check; only reading finds it.

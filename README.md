@@ -34,11 +34,11 @@ In your project's `docs/decision-maps/`, each of your maps is one folder, `maps/
 | `decisionflow/` | the page's reader, drawing and fonts: each map folder has its own copy |
 
 Next to `maps/`: `shared/<name>/` holds only complete shared copies you approved, made without the cards you
-marked private; everything in `shared/` may be published. `work/` holds new versions while they are made and
+marked private; nothing in `shared/` is published until the shared check passes (SKILL.md, step 4). `work/` holds new versions while they are made and
 checked, and `previous/` the versions they replaced: neither is current, neither is shared. A new version
 replaces the old one by renaming whole folders, so you never see half of one and half of another.
-`private-words.md` is your list of words that must never be shared: every shared copy, and everything in
-`shared/` before it is published, is checked against it.
+`private-words.md` is your list of private cards and words: every shared copy, and everything in `shared/`
+before it is published, is checked against it by the skill's own command tool (`decisionflow/cli.js`, Node).
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
 on them (`so`, `needs a backend`, `waits for`).

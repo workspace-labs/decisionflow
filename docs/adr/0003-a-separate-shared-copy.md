@@ -32,10 +32,12 @@ private card. There is no view switch.
   approved in its own work folder and only then renamed to `shared/<name>/`. `shared/` holds only complete,
   approved maps (reviews 3 to 5, F14 to F17). Without Node, sharing waits: a word search by hand misses a
   word stored another way.
-- A privacy decision lasts: the private words go into `private-words.md` first, before any withdrawal, so a
-  withdrawal cut off halfway, or a later session that never saw it, still finds them. Every run, every
-  withdrawal and every publication starts with the shared check of every `shared/<name>/map.md` against that
-  list; nothing in `shared/` is published until it passes (review 6, F14).
+- A privacy decision lasts: the private card's id and words go into `private-words.md` first, before any
+  withdrawal, so a withdrawal cut off halfway, a later session that never saw it, or the card reworded, still
+  finds them. The shared check (`cli.js shared-check`, with the skill's own reader) runs at the start of every
+  run, after every withdrawal and before every publication; it passes only when every shared map was read,
+  is complete and holds nothing on the list. Nothing in `shared/` is published until it passes (reviews 6 and
+  7, F14). Words are read from the file, never typed into a command, so no shell can change them (F21).
 - The shared folder carries its own copy of the page's files, so it draws on its own (F08).
 - On every refresh the shared copy is made again from the owner's copy, never edited.
 - A shared copy is checked like any map: removing private cards can leave a card with no link, and then the

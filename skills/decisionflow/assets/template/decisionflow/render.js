@@ -209,7 +209,9 @@
   function start(fontProblems) {
     if (fontProblems.length) return refuse(fontProblems);
     var source = document.getElementById("map");
-    var read = model.read(source ? source.textContent : "");
+    // The page puts one line break after the opening script tag; it is not part of the text copy, so line
+    // numbers match the file (and a file that starts with its own blank line keeps it).
+    var read = model.read(source ? source.textContent.replace(/^\r?\n/, "") : "");
     if (!read.map) return refuse(read.problems);
     var v = read.map;
     document.title = v.title;
