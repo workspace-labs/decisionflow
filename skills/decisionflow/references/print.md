@@ -8,8 +8,9 @@ Print only a page that drew. A page that lists problems prints the problems, not
 
 ## With the command tool (Node)
 
-From `docs/decision-maps/`: `node "<cli>" print <map folder>`, where `<cli>` is this skill's
-`assets/template/decisionflow/cli.js`. It finds Chrome or Edge (or takes its path as a last argument), checks
+From `docs/decision-maps/`: `node "<cli>" print "<map folder>"`, where `<cli>` is this skill's
+`assets/template/decisionflow/cli.js`. Keep each path in double quotes so a space does not split it. It finds
+Chrome or Edge (or takes its path, in quotes, as a last argument), checks
 the page carries exactly `map.md` and draws, writes `map.pdf` and `map.png` into the map folder and seals all
 four files in `map.seal`. **A map in `shared/` must be printed this way**: the shared check refuses prints
 without a matching seal.

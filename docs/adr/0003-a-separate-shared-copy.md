@@ -40,8 +40,9 @@ private card. There is no view switch.
   7, F14). Words are read from the file, never typed into a command, so no shell can change them (F21).
 - The check reads more than the text: a shared map passes only as a complete set whose page carries exactly
   its `map.md` and whose PDF and picture (if any) are the ones `cli.js print` made from that page and sealed
-  with their fingerprints. A stale page or print, a mistyped path, a missing list or a destination that
-  already exists stops the tool with a plain reason (review 8, F22 to F26).
+  with their fingerprints, and holds nothing else (an old print under another name fails). A stale page or
+  print, a mistyped path, a missing or unusable private list, a broken seal or a destination that already
+  exists stops the tool with a plain reason that names the map (reviews 8 and 9, F22 to F29).
 - The shared folder carries its own copy of the page's files, so it draws on its own (F08).
 - On every refresh the shared copy is made again from the owner's copy, never edited.
 - A shared copy is checked like any map: removing private cards can leave a card with no link, and then the

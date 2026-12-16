@@ -10,7 +10,8 @@ cd decisionflow        # your clone
 node --test
 ```
 
-Node.js 18 or newer, for the tests only. The skill itself needs nothing but a browser.
+Node.js 18 or newer for the tests. Opening, drawing and printing an existing map need only a browser; the
+agent's checks and the sharing workflow (`cli.js`) need Node.
 
 `tests/draw.test.js` opens the real page in the Chrome or Edge already on the computer (headless, with a
 throwaway profile, on a disposable copy of the template). Set `DECISIONFLOW_BROWSER` to a browser's path if

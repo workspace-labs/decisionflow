@@ -158,6 +158,44 @@ test("prints in shared/ must match their seal: unsealed or stale prints fail", (
     // A seal made for other files does not cover these.
     fs.writeFileSync(path.join(p.dir, "shared/prd/map.seal"), JSON.stringify({ "map.md": "0", "map.html": "0", "map.png": "0" }));
     r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /map\.seal is not a seal made by "cli\.js print"/);
+    fs.writeFileSync(path.join(p.dir, "shared/prd/map.pdf"), "x");
+    fs.writeFileSync(path.join(p.dir, "shared/prd/map.seal"), JSON.stringify({ "map.md": "0", "map.html": "0", "map.pdf": "0", "map.png": "0" }));
+    r = p.run("shared-check", ".");
     assert.equal(r.code, 1); assert.match(r.out, /is not the file that was sealed/);
+  } finally { p.done(); }
+});
+
+test("round 9: a shared folder holds only what the check accounts for; a missing list blocks; a broken seal or print is named, not a crash", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    p.put("shared/prd", example("cedar-clinic-prd.md"));
+    p.put("shared/overview", example("cedar-clinic-overview-shared.md"));
+    assert.equal(p.run("shared-check", ".").code, 0);
+    // An old export under another name, or any stray file, keeps the folder from passing.
+    for (const stray of ["map-old.pdf", "map-old.png", "notes.txt", "decisionflow/extra.js"]) {
+      fs.writeFileSync(path.join(p.dir, "shared/prd", stray), "x");
+      const r = p.run("shared-check", ".");
+      assert.equal(r.code, 1, stray); assert.match(r.out, new RegExp("shared/prd: " + stray.replace(/[.]/g, "\\.") + " does not belong"));
+      fs.rmSync(path.join(p.dir, "shared/prd", stray));
+    }
+    // No private list, or a folder in its place: nothing may be published.
+    fs.rmSync(path.join(p.dir, "private-words.md"));
+    let r = p.run("shared-check", ".");
+    assert.equal(r.code, 1); assert.match(r.out, /No private list at/);
+    fs.mkdirSync(path.join(p.dir, "private-words.md"));
+    assert.equal(p.run("shared-check", ".").code, 1);
+    fs.rmSync(path.join(p.dir, "private-words.md"), { recursive: true }); p.write("private-words.md", "");
+    // A seal that is valid JSON but not a seal, and a print that is a folder: each named, and the other map still checked.
+    fs.writeFileSync(path.join(p.dir, "shared/prd/map.seal"), "null");
+    fs.mkdirSync(path.join(p.dir, "shared/prd/map.pdf"));
+    fs.writeFileSync(path.join(p.dir, "shared/overview/map.md"), example("cedar-clinic-overview.md"));
+    r = p.run("shared-check", ".");
+    assert.equal(r.code, 1);
+    assert.match(r.out, /shared\/prd: map\.pdf is not a file/);
+    assert.match(r.out, /shared\/prd: map\.seal is not a seal made by "cli\.js print"/);
+    assert.match(r.out, /shared\/overview: map\.html carries a different text/);
+    assert.ok(!/TypeError|EISDIR|at Object/.test(r.out), r.out);
   } finally { p.done(); }
 });

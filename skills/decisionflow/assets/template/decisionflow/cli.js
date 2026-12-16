@@ -33,6 +33,19 @@ const USAGE = ["Use one of:",
 const PAGE_FILES = ["decisionflow/model.js", "decisionflow/layout.js", "decisionflow/render.js", "decisionflow/decisionflow.css",
   "decisionflow/fonts/PlusJakartaSans-Regular.ttf", "decisionflow/fonts/PlusJakartaSans-SemiBold.ttf",
   "decisionflow/fonts/PlusJakartaSans-Bold.ttf", "decisionflow/fonts/PlusJakartaSans-ExtraBold.ttf"];
+// Everything a shared map folder may hold, and nothing else: an old print under another name, a note, a copy,
+// anything the check has not accounted for, keeps the folder from passing.
+const ALLOWED = new Set(["map.md", "map.html", "map.pdf", "map.png", "map.seal", "decisionflow", "decisionflow/fonts",
+  "decisionflow/cli.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES));
+function everything(folder, base) {
+  const out = [];
+  for (const name of fs.readdirSync(folder).sort()) {
+    const rel = base ? base + "/" + name : name, full = path.join(folder, name);
+    out.push(rel);
+    if (isDir(full)) out.push(...everything(full, rel));
+  }
+  return out;
+}
 const BROWSERS = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
@@ -57,6 +70,8 @@ function embedded(html) {
 // files, and its prints matching their seal. Empty when nothing is wrong.
 function setProblems(folder, label) {
   const p = [];
+  for (const rel of everything(folder, ""))
+    if (!ALLOWED.has(rel)) p.push(label + ": " + rel + " does not belong in a shared map. A shared folder holds only its map, page, prints, seal and page files.");
   for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
     if (!isFile(path.join(folder, part))) p.push(label + ": not a complete set, " + part + " is missing (or is not a file).");
   if (p.length) return p;
@@ -65,15 +80,23 @@ function setProblems(folder, label) {
   if (carried === null) p.push(label + ": map.html has no map text in it.");
   else if (carried !== md) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
   const prints = ["map.pdf", "map.png"].filter((f) => fs.existsSync(path.join(folder, f)));
-  if (prints.length) {
-    const sealFile = path.join(folder, "map.seal");
-    if (!isFile(sealFile)) p.push(label + ": " + prints.join(" and ") + " not sealed. Make the prints with \"cli.js print\".");
+  for (const f of prints) if (!isFile(path.join(folder, f))) p.push(label + ": " + f + " is not a file.");
+  const sealFile = path.join(folder, "map.seal");
+  if (prints.length || fs.existsSync(sealFile)) {
+    let seal = null;
+    if (!isFile(sealFile)) p.push(label + ": " + (prints.join(" and ") || "the prints") + " not sealed. Make the prints with \"cli.js print\".");
     else {
-      let seal = {};
-      try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); } catch (e) { p.push(label + ": map.seal cannot be read."); }
-      for (const f of ["map.md", "map.html"].concat(prints))
-        if (seal[f] !== sha(path.join(folder, f))) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
-      for (const f of ["map.pdf", "map.png"]) if (seal[f] && !prints.includes(f)) p.push(label + ": " + f + " was sealed but is missing.");
+      try { seal = JSON.parse(fs.readFileSync(sealFile, "utf8")); } catch (e) { seal = null; }
+      const shaped = seal && typeof seal === "object" && !Array.isArray(seal) &&
+        ["map.md", "map.html", "map.pdf", "map.png"].every((f) => typeof seal[f] === "string");
+      if (!shaped) p.push(label + ": map.seal is not a seal made by \"cli.js print\". Print again.");
+      else {
+        for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) {
+          const full = path.join(folder, f);
+          if (!isFile(full)) p.push(label + ": " + f + " was sealed but is missing.");
+          else if (seal[f] !== sha(full)) p.push(label + ": " + f + " is not the file that was sealed with these prints. Print again.");
+        }
+      }
     }
   }
   return p;
@@ -147,6 +170,11 @@ function sharedCheck(args) {
   const shared = path.join(dir, "shared");
   if (!fs.existsSync(shared)) { out(["No shared/ folder in " + dir + ": nothing is shared."]); return 0; }
   const wordsFile = path.join(dir, "private-words.md");
+  const folders = fs.readdirSync(shared);
+  if (folders.length && !isFile(wordsFile)) {
+    out(["No private list at " + wordsFile + ". Nothing in shared/ may be published until it exists (it may be empty)."]);
+    return 1;
+  }
   const list = isFile(wordsFile) ? model.readPrivate(fs.readFileSync(wordsFile, "utf8")) : { words: [], cards: [] };
   const problems = [], withdraw = [];
   let maps = 0;
@@ -154,8 +182,13 @@ function sharedCheck(args) {
     const folder = path.join(shared, name);
     if (!isDir(folder)) { problems.push("shared/" + name + ": a loose file; shared/ holds only map folders. Move it out."); continue; }
     maps++;
-    const p = setProblems(folder, "shared/" + name);
-    if (isFile(path.join(folder, "map.md"))) p.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, "shared/" + name + "/map.md"));
+    let p;
+    try {
+      p = setProblems(folder, "shared/" + name);
+      if (isFile(path.join(folder, "map.md"))) p.push(...model.checkShared(fs.readFileSync(path.join(folder, "map.md"), "utf8"), list, "shared/" + name + "/map.md"));
+    } catch (e) {
+      p = ["shared/" + name + ": could not be checked (" + (e.code || e.message) + ")."];
+    }
     if (p.length) { problems.push(...p); withdraw.push("shared/" + name); }
   }
   if (!problems.length) { out([maps + " shared map(s) read and checked: each is a complete, sealed set holding no private card or word."]); return 0; }

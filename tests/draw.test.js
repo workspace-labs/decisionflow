@@ -255,6 +255,14 @@ test("cli print makes one-page PDF and picture from the page, seals them, and th
     const pr = cli("print", "shared/my prd", BROWSER);
     assert.equal(pr.status, 0, pr.stdout + pr.stderr);
     for (const f of ["map.pdf", "map.png", "map.seal"]) assert.ok(fs.existsSync(path.join(folder, f)), f + " missing");
+    // The prints are the drawn page: one PDF page at the map's size, and a picture twice its size.
+    const d = draw(text);
+    const pdf = fs.readFileSync(path.join(folder, "map.pdf")).toString("latin1");
+    assert.equal((pdf.match(/\/Type\s*\/Page[^s]/g) || []).length, 1, "the sealed PDF is not one page");
+    const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(pdf);
+    assert.ok(Math.abs(Number(box[1]) - d.size[0] * 0.75) <= 1.5 && Math.abs(Number(box[2]) - d.size[1] * 0.75) <= 1.5, "the sealed PDF is not the map's size");
+    const png = fs.readFileSync(path.join(folder, "map.png"));
+    assert.equal(png.readUInt32BE(16), d.size[0] * 2); assert.equal(png.readUInt32BE(20), d.size[1] * 2);
     assert.equal(cli("shared-check", ".").status, 0);
     fs.appendFileSync(path.join(folder, "map.pdf"), " ");                  // the PDF is no longer the sealed one
     const r = cli("shared-check", ".");

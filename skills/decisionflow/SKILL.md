@@ -84,13 +84,15 @@ else:
 
 **The commands.** They need Node and use this skill's own `assets/template/decisionflow/cli.js` (here
 `<cli>`, its full path). They never take private words on the command line: words are read from
-`private-words.md`, so no terminal can change them. Run them from `docs/decision-maps/`.
+`private-words.md`, so no terminal can change them. Run them from `docs/decision-maps/`, and keep every path
+in double quotes, as written here, so a path with spaces stays one path.
 
-**The shared check:** `node "<cli>" shared-check .` It reads every map in `shared/` with the skill's own
+**The shared check:** `node "<cli>" shared-check "."` It reads every map in `shared/` with the skill's own
 reader and fails, naming each map and line, if a shared map holds a card or word on the private list, does
 not read, or is not a complete set: its `map.md`, a `map.html` that carries exactly that text, all its page
-files, and prints (if any) that match their seal (step 7). It passes only when every shared map was read
-and passed. Run it at the start of every decisionflow run, after any withdrawal,
+files, and prints (if any) that match their seal (step 7), and nothing else in the folder. With anything in
+`shared/`, `private-words.md` must exist (it may be empty), or the check fails. It passes only when every
+shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
 and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**
 Without Node, nothing in `shared/` is published: tell the owner the check waits for a computer with Node.
 
@@ -123,7 +125,7 @@ lines between two columns do not cross.
 ### 6. Check, then draw
 
 **Check the text copy before writing any page.** With Node, from `docs/decision-maps/`:
-`node "<cli>" check work/<name>-<stamp>/map.md` must say it reads without a problem (otherwise it lists the
+`node "<cli>" check "work/<name>-<stamp>/map.md"` must say it reads without a problem (otherwise it lists the
 lines to fix). Without Node, read it against map-format.md, and at least search it for `<!--` and
 `</script` (in any letter case): the page cannot carry them, so they are never pasted.
 
@@ -139,7 +141,7 @@ the owner that change and wait for a yes before drawing it.
 ### 7. Print, then swap the folder
 
 **Print.** If the map has (or the owner asks for) a PDF or picture, make them in the work folder with
-`node "<cli>" print work/<name>-<stamp>`: it checks that the page carries exactly `map.md` and draws, then
+`node "<cli>" print "work/<name>-<stamp>"` (add a browser's path, in quotes, if none is found): it checks that the page carries exactly `map.md` and draws, then
 makes `map.pdf` (one page the size of the map) and `map.png` with the Chrome or Edge on the computer, and
 writes `map.seal`, the fingerprints of the four files. Without Node, print by hand with
 [references/print.md](references/print.md); such prints are fine for the owner's own maps but are not sealed,
@@ -170,7 +172,7 @@ across its top, and the owner's files stay on the owner's computer.
 3. **Make the shared copy from the owner's current `maps/<name>/map.md`, every time** (never edit an old shared
    copy), in a new work folder `work/shared-<name>-<stamp>/` with its own page files (as in step 5). With
    Node, from `docs/decision-maps/`:
-   `node "<cli>" share maps/<name>/map.md private-words.md work/shared-<name>-<stamp>/map.md`.
+   `node "<cli>" share "maps/<name>/map.md" "private-words.md" "work/shared-<name>-<stamp>/map.md"`.
    It removes the cards marked private and their links, keeps every other line as written, and writes the new
    file only if it then reads cleanly and holds no card or word on the private list, in any line, whatever the
    letter case or the way its accents are stored; otherwise it names each line and writes nothing.
