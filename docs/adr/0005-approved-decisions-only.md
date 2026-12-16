@@ -28,5 +28,5 @@ changes twice.
   SKILL.md makes the agent show every card's source and date to the owner before drawing.
 - A decision changed more than 20 times keeps its full history in its document; the owner decides how the
   card shows it. Until then the update is refused and the map already there stays: every new version is
-  written as `<name>.next.md` and replaces the map only after it draws (Codex review 2, F06).
+  made in `work/` and replaces the map only as a whole set, after it draws (Codex reviews 2 and 3, F06, F15).
 - "(until …)" takes a real day: `8 Oct`, `8 Oct 2026` or `2026-10-08`.

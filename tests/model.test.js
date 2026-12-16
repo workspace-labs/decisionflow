@@ -282,3 +282,27 @@ test("headings take exactly one space; only \"## Links\" starts the links", () =
   refused(map().replace("## One", "##\tOne"), "one space after");
   ok(map().replace("## One", "## Links to other maps"));       // a column may be called anything else
 });
+
+test("round 3: named-month history days are real calendar days", () => {
+  const card = (v) => map({ cards: ["### a | start | PRD v1", "T", "", "### b | changed | PRD v2, M1", "B", "- when: Approved 2 Nov", "- was: " + v] });
+  for (const bad of ["x (until 31 Apr)", "x (until 29 Feb 2026)", "x (until 0 Oct)", "x (until 31 Jun 2027)"]) refused(card(bad), "real day");
+  for (const good of ["x (until 30 Apr)", "x (until 29 Feb)", "x (until 29 Feb 2028)", "x (until 31 Dec 2026)", "x (until 2028-02-29)"]) ok(card(good));
+});
+
+test("round 3: any mix of spaces after a heading's # signs is refused; the field help names alone", () => {
+  for (const bad of ["# \tA map", "# A map"]) refused(map().replace("# A map", bad), "one space after");
+  for (const bad of ["## \tOne", "## One", "##  One"]) refused(map().replace("## One", bad), "one space after");
+  refused(map().replace("## Links", "## \tLinks"), "one space after");
+  refused(map({ cards: ["### \ta | start | PRD v1", "T"] }), "one space after");
+  refused(map({ cards: ["### a | start | PRD v1", "T", "- owner: x"] }), "see, alone or private");
+});
+
+test("round 3: a listed private word is found however its letters are stored", () => {
+  const owner = example("cedar-clinic-overview.md").replace("- by: The clinic manager", "- by: Café-7731 and the clinic manager");
+  for (const listed of ["CAFÉ-7731", "café-7731", "Café-7731", "ＣＡＦＥ́-7731"]) {
+    const r = model.share(owner, [listed]);
+    assert.equal(r.text, null, "not refused for " + JSON.stringify(listed));
+    assert.ok(r.problems.some((p) => p.startsWith("Shared copy, line 4:")), r.problems.join(" | "));
+  }
+  assert.deepEqual(model.share(owner, []).problems, []);         // an empty list checks nothing: the owner reads
+});

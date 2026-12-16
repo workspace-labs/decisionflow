@@ -6,18 +6,19 @@
 
 An independent reviewer (Codex) reviewed the plan before any code was written (P01 to P12), then the build:
 review 1 found F01 to F12 (four must-fix); review 2 closed F02, F03, F04, F08 and F09, reopened F01, F05, F06,
-F07, F10, F11 and F12, and found F13 and F14. Each is answered in the code, the tests and `docs/adr/`.
-**Review 3 has not happened yet.**
+F07, F10, F11 and F12, and found F13 and F14; review 3 closed F07, F11 and F13, reopened F01, F05, F06, F10,
+F12 and F14, and found F15. Each is answered in the code, the tests and `docs/adr/`.
+**Review 4 has not happened yet.**
 
-### The builder's tests, after review 2
+### The builder's tests, after review 3
 
-`node --test` on Node.js 20.20.2 with Chrome 159, macOS: **49 passed, 0 failed, 0 skipped**.
+`node --test` on Node.js 20.20.2 with Chrome 159, macOS: **52 passed, 0 failed, 0 skipped**.
 
 | File | Tests | What they assert |
 |---|---|---|
-| `tests/model.test.js` | 27 | The reader. For each rule a case that reads and a case that is refused, with the words of the refusal checked; the line number is checked where the test says so (not for every rule). Covers: the heading, card lines, card fields, approval dates, draft sources, history days in all three forms and bad ones, indented lines, spaces after a colon (space, tab, mixed, non-breaking), one space after `#`, `## Links` exactly, ids such as `constructor`, accents stored separately, limits on both sides, `- alone:`, and `share()`: the shipped shared example equals `share()` of the owner's copy; a refused copy returns no text; listed private words anywhere refuse the copy, naming the line; untouched lines, blank ones included, are kept exactly |
+| `tests/model.test.js` | 30 | The reader. For each rule a case that reads and a case that is refused, with the words of the refusal checked; the line number is checked where the test says so (not for every rule). Covers: the heading, card lines, card fields, approval dates, draft sources, history days in all three forms and impossible ones (31 Apr, 29 Feb 2026), indented lines, spaces after a colon (space, tab, mixed, non-breaking), exactly one ordinary space after `#` (two, a tab, a non-breaking space or a mix refused), `## Links` exactly, ids such as `constructor`, accents stored separately, limits on both sides, `- alone:`, and `share()`: the shipped shared example equals `share()` of the owner's copy; a refused copy returns no text; listed private words anywhere refuse the copy, naming the line, however their letters are stored (case, separate accents, full-width letters); untouched lines, blank ones included, are kept exactly |
 | `tests/layout.test.js` | 8 | The drawing checks as plain geometry, each alone: label on a card, on another label, on another line, past the edge; crossing lines; a line touching a card |
-| `tests/draw.test.js` | 13 | The real page in Chrome: the examples draw with the expected cards, lines and labels; Not for sharing on the owner's copy only; a private marker that began in a private card is absent from the shared copy's whole page (the embedded text copy included) and from the PDF's words, read with `pdftotext` (that assertion is skipped when `pdftotext` is not installed), with and without an address switch, for a first share and a refresh that makes another card private; a shared copy with a private card is refused; `shared/` with its own page files draws; markup is drawn as text; crossing lines, a too-wide label and a too-wide heading (with its line) are refused; a missing font is refused by name; one-page PDFs at the map's size for four maps; a picture exactly twice the map's size |
+| `tests/draw.test.js` | 13 | The real page in Chrome: the examples draw with the expected cards, lines and labels; Not for sharing on the owner's copy only; a private marker that began in a private card is absent from the shared copy's whole page (the embedded text copy included) and from the PDF's words, read with `pdftotext` (that assertion is skipped when `pdftotext` is not installed), with and without an address switch, for a first share and a refresh that makes another card private: the old set's page and PDF words show that card, which proves the check can see it, and the refreshed set's do not; the picture is not searched for words (it is taken from the same page); a shared copy with a private card is refused; `shared/` with its own page files draws; markup is drawn as text; crossing lines, a too-wide label and a too-wide heading (with its line) are refused; a missing font is refused by name; one-page PDFs at the map's size for four maps; a picture exactly twice the map's size |
 | `tests/contrast.test.js` | 1 | 13 text and background pairs from the stylesheet, all at least 4.5:1 |
 
 | Checked by hand, not by the suite | Result |
@@ -25,5 +26,5 @@ F07, F10, F11 and F12, and found F13 and F14. Each is answered in the code, the 
 | Each safeguard has a test that fails without it | After review 1, each safeguard was switched off in a throwaway copy and a test failed; the review-1 print code gives a 2-page PDF. Review 2 repeated this independently for six of them |
 | The examples against their sources | Every card and link checked against the made-up Cedar Clinic PRD v2, IT v1 and draft TRD v5 |
 | The largest map | 60 cards in 5 columns with 71 links drew in about 1.2 seconds |
-| The workflow in SKILL.md | Not run by a fresh agent. The staging steps (`.next` files, `shared/previous/`) are instructions, checked by reading only |
+| The workflow in SKILL.md | Not run by a fresh agent. The folder steps (`work/`, `previous/`, whole-set moves into place and into `shared/`) are instructions, checked by reading only |
 | Not tried | Windows and Linux; Edge; Safari printing; Node.js 18 and 22; a line touching a card in a real drawing (the neighbour rule leaves no such map; tested as geometry only) |

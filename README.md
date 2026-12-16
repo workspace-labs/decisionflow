@@ -31,7 +31,8 @@ In your project's `docs/decision-maps/`:
 | `<name>.md` | the map as short, readable text: the master copy any agent can read and update |
 | `<name>.html` | the page that draws it (open it in Chrome, Edge or Safari) |
 | `<name>.pdf` / `<name>.png` | the map printed: one page the size of the map, or a picture |
-| `shared/` | the copies for sharing, made without the cards you marked private, with their own page files; older shared copies are set aside in `shared/previous/`, never published |
+| `shared/` | only complete, approved shared copies, made without the cards you marked private, with their own page files: every file in it may be published |
+| `work/` and `previous/` | new versions while they are made and checked, and the versions they replaced: never current, never shared |
 | `decisionflow/` | the page's reader, drawing and fonts (copied once) |
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two

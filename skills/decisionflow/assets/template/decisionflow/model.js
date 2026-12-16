@@ -48,6 +48,17 @@
     return mo >= 1 && mo <= 12 && d >= 1 && d <= days[mo - 1];
   }
 
+  // "(until 8 Oct)", "(until 8 Oct 2026)" or "(until 2026-10-08)", each a real calendar day. Without a year,
+  // 29 Feb is allowed (some year has it); with one, the year decides.
+  function realUntil(value) {
+    var u = UNTIL.exec(value);
+    if (!u) return false;
+    if (u[3]) return realDate(u[3]);
+    var month = MONTHS.split("|").indexOf(u[2]) + 1, year = (/ (\d{4})\)$/.exec(value) || [])[1];
+    var day = ("0" + u[1]).slice(-2), mm = ("0" + month).slice(-2);
+    return realDate((year || "2024") + "-" + mm + "-" + day);
+  }
+
   // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only; after the colon
   // come one or more spaces or tabs (map-format.md, "How lines are read").
   function field(line) {
@@ -93,7 +104,7 @@
       var line = raw.replace(/[ \t]+$/, "");
       if (!line.trim()) return;
       if (/^\s/.test(line)) { say(n, "the line starts with a space or a tab. Every line starts at the left edge, so nothing indented is read as something else."); return; }
-      if (/^#{1,3}(?: {2,}|\t)/.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
+      if (/^#{1,3}\s/.test(line) && !/^#{1,3} \S/.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
       if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
 
       if (!sawTitle) {
@@ -161,7 +172,7 @@
         }
         if (!card.title) { say(n, "the card \"" + card.id + "\" needs its title before any \"- key:\" line."); return; }
         var key = f[0], value = f[1];
-        if (CARD_KEYS.indexOf(key) < 0) { say(n, "\"- " + key + ":\" is not read on a card; use why, when, was, label, see or private."); return; }
+        if (CARD_KEYS.indexOf(key) < 0) { say(n, "\"- " + key + ":\" is not read on a card; use why, when, was, label, see, alone or private."); return; }
         if (key !== "was" && card.seen[key]) { say(n, "\"- " + key + ":\" is written twice on the card \"" + card.id + "\"."); return; }
         card.seen[key] = true;
         if (key === "private") {
@@ -172,8 +183,7 @@
         tooLong(n, "\"" + key + "\"", value, LIMITS[key]);
         if (key === "was") {
           if (card.was.length >= MAX.was) say(n, "the card \"" + card.id + "\" has more than " + MAX.was + " \"- was:\" lines; keep the full history in the document and ask the owner how to show it.");
-          var u = UNTIL.exec(value);
-          if (!u || (u[3] && !realDate(u[3]))) say(n, "a \"- was:\" line ends with the real day it stopped being true, in brackets: \"20 minutes (until 8 Oct)\", \"(until 8 Oct 2026)\" or \"(until 2026-10-08)\".");
+          if (!realUntil(value)) say(n, "a \"- was:\" line ends with the real day it stopped being true, in brackets: \"20 minutes (until 8 Oct)\", \"(until 8 Oct 2026)\" or \"(until 2026-10-08)\".");
           card.was.push(value); return;
         }
         card[key] = value;
@@ -288,11 +298,15 @@
     });
     var shared = out.join("\n");
     var problems = read(shared).problems.slice();
+    // Words are compared as a reader sees them: the same letters in any case, whether an accent is stored with
+    // its letter or after it, and look-alike forms (full-width letters, ligatures) folded together (NFKC).
+    var fold = function (t) { return String(t).normalize("NFKC").toLowerCase().normalize("NFKC"); };
     (words || []).forEach(function (w) {
       w = String(w || "").trim();
       if (!w) return;
+      var want = fold(w);
       shared.split("\n").forEach(function (line, i) {
-        if (line.toLowerCase().indexOf(w.toLowerCase()) >= 0)
+        if (fold(line).indexOf(want) >= 0)
           problems.push("Shared copy, line " + (i + 1) + ": it still holds the private words \"" + w + "\". Rewrite that line with the owner, or mark the card private.");
       });
     });

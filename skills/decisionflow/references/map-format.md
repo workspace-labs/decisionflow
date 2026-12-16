@@ -11,9 +11,9 @@ plain problems, each naming its line. This file is the whole shape the page read
 
 ## The idea (PRD v2)
 
-### idea | start | PRD v2, Why
-Patients book their own visits
-- why: Every booking goes through the front desk by phone.
+### goal | start | PRD v2, What it is
+Patients book, move and cancel their own visits
+- why: Today every booking goes through the front desk by phone.
 
 ## What it must do (PRD v2)
 
@@ -23,7 +23,7 @@ A patient books a 20-minute visit
 - when: Approved 8 Oct
 
 ## Links
-- idea -> m1: so patients
+- goal -> m1: book on a phone
 ```
 
 ## How lines are read
@@ -35,7 +35,8 @@ A patient books a 20-minute visit
   indented can be read as something else (an indented `- private: yes` is never a title).
 - After the colon of a `- key:` line come one or more ordinary spaces or tabs, then the words, which start
   with a visible character. Any other space there (a non-breaking space, alone or after a tab) is refused.
-- A heading has exactly one space after its `#`, `##` or `###`. Two spaces, or a tab, are refused.
+- A heading has exactly one ordinary space after its `#`, `##` or `###`, then a visible character. Two
+  spaces, a tab, a non-breaking space, or any mix of them, are refused.
 - Lengths are counted in characters as a reader sees them: an accented letter is one, whether it is stored as
   one character or as a letter and an accent; an emoji with a skin tone is one. (This uses the browser's and
   Node's own character rules, `Intl.Segmenter`; where it is missing, which no current browser or Node 16+ is,
@@ -97,7 +98,8 @@ Then, in any order:
 - `- why:` the reason or a short explanation, up to 220 characters.
 - `- was:` what it was before, up to 160 characters, ending with the real day it stopped being true in
   brackets: `20 minutes (until 8 Oct)`, `(until 8 Oct 2026)` or `(until 2026-10-08)`. Months are written
-  `Jan` to `Dec`. **Required on a `changed` card**, allowed on an `open` card that was decided
+  `Jan` to `Dec`. Each form must be a real calendar day: `31 Apr` is refused; `29 Feb` is read without a
+  year, and with a year only in a leap year. **Required on a `changed` card**, allowed on an `open` card that was decided
   once and reopened, refused on any other. Write one `- was:` line per earlier value, oldest first, up to 20.
   A later change adds a line; it never replaces one. When a decision is reopened, its last approved value
   becomes a `- was:` line before the title turns into the open question.
@@ -163,7 +165,8 @@ the private cards and every link that touches them, with `- copy: shared` under 
 it: `share(text, words)` keeps every other line exactly as written (line endings become LF, a byte-order mark
 is dropped, and a removed card takes the blank lines that follow it), and refuses the copy, with nothing to
 write, if it does not read cleanly or still holds any of the listed private `words` anywhere (SKILL.md,
-step 8). The page refuses a shared copy that still holds a card marked private. Neither can know a private
+step 8). Words are compared as a reader sees them: any letter case, an accent stored with its letter or
+after it, and look-alike forms such as full-width letters (Unicode NFKC). The page refuses a shared copy that still holds a card marked private. Neither can know a private
 fact nobody listed, so every line of the shared copy is also read by the agent and the owner before it is
 drawn. The shared copy is checked like any map: if leaving the private cards out
 leaves a card with no link, or anything else breaks, it is refused, and the owner decides what to do.
