@@ -4,6 +4,8 @@
 
 - Adds `- look: hand` for notebook-paper maps with rough pen lines and textured source tape.
   Omit the line or use `- look: clean` for the original style.
+- Keeps source tape to one line, fitting wide lettering and naming the card line if its source still needs
+  to be shorter.
 - Keeps the original drawing checks and checks the actual pen curves and arrowheads for contact.
 - Bundles Rough.js 4.6.6 (the published `roughjs` package, MIT) and Latin WOFF2 faces from
   `@fontsource/kalam@5.2.8` (400, 700) and `@fontsource/caveat@5.2.8` (500, 700), both SIL OFL 1.1.

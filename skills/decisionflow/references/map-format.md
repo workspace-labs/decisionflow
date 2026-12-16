@@ -90,6 +90,8 @@ A card line with more or fewer than three parts is refused, so `from` may not ho
   (`PRD v2, M7`), a meeting (`Meeting 3`), a record (`ADR 0004`). Required on every card. A source that is
   still a draft says so (`TRD v5 (draft)`), and can only give open cards: the word `draft` in `from` on any
   other kind is refused.
+  The hand look keeps the source on one line of tape. It fits wide lettering within the strip,
+  and names the card's line if the lettering still needs a shorter source.
 
 The next line is the card's **title**: the decision in a few words, up to 90 characters, written as it is
 (it may hold `|`, `:` or `->`). It may not begin with `-` or `#`. Required, before any other card line.

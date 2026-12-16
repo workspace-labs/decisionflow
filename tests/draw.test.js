@@ -301,7 +301,7 @@ test("hand draws the Cedar cards, words, links and banner with repeatable pen ma
     assert.equal((hand.body.match(/class="hand-swatch"/g) || []).length, 6);
     assert.equal((hand.body.match(/class="hand-arrow"/g) || []).length, hand.wires);
     assert.match(hand.body, /class="wire to-open"[^]*?stroke-dasharray="7 6"/);
-    assert.match(hand.body, /class="from"><span>PRD v2, What it is<\/span>/);
+    assert.match(hand.body, /class="from"><span><span class="tape-text">PRD v2, What it is<\/span><\/span>/);
     assert.match(hand.body, /class="word">Not doing/);
     assert.doesNotMatch(hand.body, /class="word">(?:The idea|Decision)</);
     assert.equal(draw(text, { png: second }).body, hand.body);
@@ -318,6 +318,96 @@ test("hand keeps an explicit kind word on an idea or decision card", opts, () =>
   assert.equal(d.state, "ready", d.problems.join(" | "));
   assert.match(d.body, /class="word">Our idea</);
   assert.match(d.body, /class="word">Our choice</);
+});
+
+test("hand keeps the widest 40-character sources on one line in both tape positions", opts, () => {
+  const wideSource = "M".repeat(40), fractionSource = "¾".repeat(40), shortSource = "Meeting 1";
+  const text = [
+    "# Long source", "- date: 2026-10-08", "- look: hand", "## Decisions",
+    `### a | start | ${wideSource}`, "First",
+    `### b | decision | ${wideSource}`, "Second", "- when: Approved 1 Oct",
+    `### c | decision | ${fractionSource}`, "Third", "- when: Approved 1 Oct",
+    `### d | decision | ${shortSource}`, "Fourth", "- when: Approved 1 Oct",
+    "## Links", "- a -> b: next", "- c -> b: back up", "- c -> d: last"
+  ].join("\n");
+  assert.deepEqual(model.read(text).problems, []);
+
+  // Record the browser layout after the page finishes. Undo each tape's rotation for the
+  // measurement so it does not inflate the line height or project the text past its paper.
+  function captureTape() {
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.dataset.decisionflow !== "ready") return;
+      observer.disconnect();
+      const metrics = Array.from(document.querySelectorAll(".card .k .from"), (tape) => {
+        const paper = tape.firstElementChild;
+        const words = paper.querySelector(".tape-text") || paper;
+        const textRange = document.createRange();
+        textRange.selectNodeContents(words);
+        const side = getComputedStyle(tape).justifySelf;
+        const saved = tape.style.transform;
+        tape.style.transform = "none";
+        const font = getComputedStyle(words);
+        const paperStyle = getComputedStyle(paper);
+        const textBox = textRange.getBoundingClientRect(), tapeBox = paper.getBoundingClientRect();
+        const metrics = {
+          source: words.textContent,
+          side,
+          fontSize: parseFloat(font.fontSize),
+          lines: new Set(Array.from(textRange.getClientRects(), (rect) => rect.top)).size,
+          height: paper.offsetHeight,
+          oneLineHeight: parseFloat(font.lineHeight) + parseFloat(paperStyle.paddingTop) + parseFloat(paperStyle.paddingBottom),
+          fits: textBox.left >= tapeBox.left + parseFloat(paperStyle.paddingLeft) - 0.5 &&
+            textBox.right <= tapeBox.right - parseFloat(paperStyle.paddingRight) + 0.5
+        };
+        tape.style.transform = saved;
+        return metrics;
+      });
+      const result = document.createElement("script");
+      result.type = "application/json";
+      result.id = "tape-metrics";
+      result.textContent = JSON.stringify(metrics);
+      document.body.appendChild(result);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decisionflow"] });
+  }
+  const d = draw(text, { prepare: (doc) => {
+    const html = path.join(doc, "map.html");
+    fs.writeFileSync(html, fs.readFileSync(html, "utf8")
+      .replace("</body>", `<script>(${captureTape})();</script></body>`));
+  } });
+  assert.equal(d.state, "ready", d.problems.join(" | "));
+  assert.equal(d.wires, 3, "wide strips must leave room for links in both directions");
+  assert.deepEqual(d.labels, ["next", "back up", "last"]);
+
+  const result = /<script type="application\/json" id="tape-metrics">([^]*?)<\/script>/.exec(d.dom);
+  assert.ok(result, "tape measurements missing from the drawn page");
+  const metrics = JSON.parse(result[1]);
+  assert.deepEqual(metrics.map((tape) => [tape.source, tape.side]), [
+    [wideSource, "start"], [wideSource, "end"], [fractionSource, "start"], [shortSource, "end"]
+  ]);
+  for (const tape of metrics) {
+    const label = tape.side + " tape for " + tape.source;
+    assert.equal(tape.lines, 1, label);
+    assert.ok(Math.abs(tape.height - tape.oneLineHeight) <= 1, label + " is taller than one line");
+    assert.ok(tape.fits, label + " is clipped by the tape");
+    assert.ok(tape.fontSize >= 12, label + " is below the readable floor");
+  }
+  assert.equal(metrics[3].fontSize, 17, "a short source retains the normal tape size");
+});
+
+test("hand names the card line if its source still cannot fit the tape", opts, () => {
+  const text = [
+    "# Tape", "- date: 2026-10-08", "- look: hand", "## A",
+    `### a | start | ${"M".repeat(40)}`, "First"
+  ].join("\n");
+  assert.deepEqual(model.read(text).problems, []);
+  // Constrain only the disposable hand template so this does not depend on installed fallback fonts.
+  const d = draw(text, { prepare: (doc) => {
+    fs.appendFileSync(path.join(doc, "decisionflow/hand.css"), '\nhtml[data-look="hand"] { --col: 100px; }\n');
+  } });
+  assert.equal(d.state, "refused");
+  assert.ok(d.problems.includes("Line 5: the source is too long for its tape; shorten it."), d.problems.join(" | "));
+  assert.doesNotMatch(d.body, /id="card-a"/, "a refused tape is not drawn");
 });
 
 test("both looks give the same reader and drawing refusals", opts, () => {

@@ -85,6 +85,8 @@ html[data-look="hand"] {
   background: var(--hand-card);
   box-shadow: none;
 }
+/* Keep a handwritten label and its arrowhead clear above a strip that spans most of the card. */
+[data-look="hand"] .card[data-wide-tape-link] { margin-top: 36px; }
 .hand-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 [data-look="hand"] .card .k {
   display: grid;
@@ -112,14 +114,14 @@ html[data-look="hand"] {
 }
 
 /* The rotated wrapper casts the tape-only shadow. The strip inside it clips the shine and grain
-   to torn edges. Keep the strip in flow so a long source has room to wrap above the card title. */
+   to torn edges. Leave a little room opposite the tape for links between cards in a column. */
 [data-look="hand"] .card .k .from {
   grid-row: 1;
   grid-column: 1 / -1;
   justify-self: start;
   position: relative;
   z-index: 2;
-  max-width: 75%;
+  max-width: calc(100% - 10px);
   margin: -40px 0 4px;
   transform: rotate(-2.2deg);
   filter: drop-shadow(0 2.5px 1.6px rgba(70, 55, 25, .30)) drop-shadow(0 0 .4px rgba(70, 55, 25, .35));
@@ -142,6 +144,12 @@ html[data-look="hand"] {
     var(--hand-tape);
   clip-path: polygon(0 4%, 4% 0, 96% 3%, 99% 0, 100% 22%, 97% 38%, 100% 55%, 97% 72%, 100% 92%,
     96% 100%, 5% 97%, 1% 100%, 3% 80%, 0 63%, 3% 46%, 0 28%);
+}
+[data-look="hand"] .tape-text {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+  transform-origin: left center;
 }
 
 [data-look="hand"] .card h3 { margin: 3px 0 4px; font-size: 17px; line-height: 1.25; }

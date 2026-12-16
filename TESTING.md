@@ -24,6 +24,15 @@ The builder inspected all three original pictures plus the hand overview PNG and
 The PDF retained the tape's torn ends, shine, grain and soft shadow. Other browser engines and operating
 systems are outside this run.
 
+### Review 1 correction · F01
+
+Two browser tests check the source tape after layout. The first uses 40 wide characters in both tape
+positions, checks that the complete source fits on one line and exercises links going both ways above
+wide strips. Short sources retain the normal font size. The second narrows the hand tape in a disposable
+template and checks that a source which cannot fit is refused by its card line. Both tests fail on the
+reviewed build before the correction. The builder's full run passed **86 tests, 0 failed, 0 skipped**.
+The rebuilt Cedar picture matches the README image byte for byte.
+
 ## 0.1.0, 16 December 2026
 
 ### The reviews

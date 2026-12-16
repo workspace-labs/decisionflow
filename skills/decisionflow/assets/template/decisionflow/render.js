@@ -45,7 +45,11 @@
     if (!hand || k.label || (k.kind !== "start" && k.kind !== "decision"))
       top.appendChild(el("span", "word", model.word(k)));
     var from = el("span", "from", hand ? "" : k.from);
-    if (hand) from.appendChild(el("span", "", k.from));
+    if (hand) {
+      var paper = el("span");
+      paper.appendChild(el("span", "tape-text", k.from));
+      from.appendChild(paper);
+    }
     top.appendChild(from);
     if (hand && k.kind === "open") {
       var question = el("span", "hand-question", "?");
@@ -243,6 +247,41 @@
     });
   }
 
+  // The tape stays on one line. Keep the handwriting at its normal size whenever it fits.
+  function fitSources(v, problems) {
+    v.columns.forEach(function (col) { col.cards.forEach(function (card, i) {
+      var node = document.getElementById("card-" + card.id);
+      var tape = node.querySelector(".from");
+      var paper = tape.firstElementChild, ink = paper.firstElementChild;
+      var style = getComputedStyle(paper);
+      var available = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      var width = parseFloat(getComputedStyle(ink).width);
+      var size = parseFloat(style.fontSize);
+      // The two computed widths can round differently when serialized to CSS pixels.
+      var limit = available + 0.02;
+      while (width > limit && size > 12) {
+        size -= 1;
+        tape.style.fontSize = size + "px";
+        width = parseFloat(getComputedStyle(ink).width);
+      }
+      if (width > limit) {
+        // Scale only the writing, leaving the torn edges and padding in place. The floor fits
+        // the widest bundled glyphs while keeping the height of the letters intact.
+        var scale = available / width;
+        if (scale < 0.67) {
+          problems.push("Line " + card.line + ": the source is too long for its tape; shorten it.");
+          return;
+        }
+        ink.style.transform = "scaleX(" + scale + ")";
+      }
+      var above = col.cards[i - 1];
+      if (above && parseFloat(style.width) > 0.75 * tape.parentElement.clientWidth &&
+          v.links.some(function (l) { return l.label &&
+            ((l.from === above.id && l.to === card.id) || (l.from === card.id && l.to === above.id)); }))
+        node.setAttribute("data-wide-tape-link", "");
+    }); });
+  }
+
   /* One printed page the size of the map. The page box is set to the board's whole-pixel size, and in print the
      page holds exactly that box with nothing around it, so no fraction of a pixel spills onto a second page. */
   function size(b) {
@@ -277,8 +316,11 @@
     document.title = v.title;
     document.documentElement.setAttribute("data-copy", v.copy === "shared" ? "shared" : model.privates(v) ? "private" : "plain");
     var b = board(v, hand);
-    headings(b, v, problems);
-    wires(b, v, problems, hand ? window.Decisionflow.hand : null);
+    if (hand) fitSources(v, problems);
+    if (!problems.length) {
+      headings(b, v, problems);
+      wires(b, v, problems, hand ? window.Decisionflow.hand : null);
+    }
     if (problems.length) { b.remove(); return refuse(problems); }
     size(b);
     finish("ready");
