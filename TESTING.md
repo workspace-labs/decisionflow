@@ -17,4 +17,5 @@ approved decisions and history, 0006 connections and limits, 0002 the drawing ch
 | Colours | 13 text and background pairs read from the stylesheet, all at least 4.5:1 |
 | A fault found while building | The page measured its cards before its fonts had loaded, so lines and labels were placed for the wrong card sizes (a label ended up under a card in the picture). The page now loads all four font weights before measuring |
 | Maps looked at | The three examples drawn and looked at as pictures; the shared overview printed to PDF and looked at |
-| Not tried | Windows and Linux; Edge; Safari printing; a fresh agent following `SKILL.md` on a real project; Node.js 18 and 22; a map of 60 cards drawn in a browser |
+| The largest map | 60 cards in 5 columns with 71 links drew ready in about 1.2 seconds (2140 × 2385 px), by hand, not in the test suite |
+| Not tried | Windows and Linux; Edge; Safari printing; a fresh agent following `SKILL.md` on a real project; Node.js 18 and 22; a line touching a card (the neighbour rule leaves no map that reaches this check, so it has no test) |
