@@ -83,7 +83,7 @@ test("card lines: three parts, a real kind, an id, a source and a title", () => 
   refused(map({ cards: ["### a | start | PRD v1"] }), "has no title");
   refused(map({ cards: ["### a | start | PRD v1", "T", "Another title"] }), "already has its title");
   refused(map({ cards: ["### a | start | PRD v1", "T", "", "### a | start | PRD v1", "U"] }), "already used on line");
-  refused(map({ cards: ["### a | start | PRD v1", "#1 priority"] }), "start a heading");
+  refused(map({ cards: ["### a | start | PRD v1", "#1 priority"] }), "one space after");
   refused(map({ cards: ["### a | start | PRD v1", "-not a title"] }), "may not begin with \"-\"");
 });
 
@@ -223,7 +223,7 @@ test("boundaries named by the reviewer: lower-case links heading, bare pipes, ##
   // "## links" in lower case is an ordinary column heading; only "## Links" starts the links.
   ok(map().replace("## One", "## links").replace("## Links", "## Links"));
   refused(map({ cards: ["### a|start|PRD v1", "T"] }), "has 1");
-  refused(map({ cards: ["###a | start | PRD v1", "T"] }), "start a heading");
+  refused(map({ cards: ["###a | start | PRD v1", "T"] }), "one space after");
   ok(map({ links: ["- a -> b: " + "x".repeat(18)] }));
   ok(map({ cards: ["### " + "a".repeat(20) + " | start | S", "T", "", "### b | decision | S", "B", "- when: Approved 1 Oct"], links: ["- " + "a".repeat(20) + " -> b"] }));
   refused(map({ cards: ["### " + "a".repeat(21) + " | start | S", "T", "", "### b | decision | S", "B", "- when: Approved 1 Oct"], links: ["- " + "a".repeat(21) + " -> b"] }), "21 characters long; the most is 20");
@@ -330,4 +330,23 @@ test("round 5: ß and ẞ are one letter to the word check; marks cannot start a
     refused(map({ head: "- about: " + z + "x" }), "another kind of space");
   }
   ok(map({ head: "- about: «Quoted» Ünïcode, é and é after a letter" }));
+});
+
+test("round 6: characters that draw as nothing cannot start or fill a heading, a title or a field", () => {
+  for (const z of ["ㅤ", "⠀", "ᅟ", "ﾠ", "　"]) {
+    refused(map().replace("# A map", "# " + z), "one space after");
+    refused(map().replace("# A map", "# " + z + "A map"), "one space after");
+    refused(map().replace("## One", "## " + z + "One"), "one space after");
+    refused(map({ head: "- about: " + z + "x" }), "another kind of space");
+    refused(map({ cards: ["### a | start | PRD v1", z + "T", "", "### b | decision | PRD v1, M1", "B", "- when: Approved 8 Oct"] }),
+      z === "\u3000" ? "starts with a space" : "starts with a visible character");   // a wide space is caught as an indent
+  }
+});
+
+test("round 6: the private-words list is read one word per line, and leaks() finds them with the line", () => {
+  assert.deepEqual(model.readWords("# Private words\n\n- own server\n-x\n- Café 77  \r\nnot a word\n"), ["own server", "Café 77"]);
+  const shared = example("cedar-clinic-overview-shared.md");
+  assert.deepEqual(model.leaks(shared, ["nothing-like-this"]), []);
+  const found = model.leaks(shared, model.readWords("- OWN SERVER\n"), "shared/overview/map.md");
+  assert.ok(found.length === 1 && found[0].startsWith("shared/overview/map.md, line "), found.join(" | "));
 });

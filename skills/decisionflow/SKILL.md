@@ -70,10 +70,23 @@ this map as a visitor, its `from` naming the other document; never `- alone:` fo
 Ask which cards are private. Wait for a yes. Change what the owner corrects and show it again.
 
 **The moment the owner marks a card private** (here, in step 9, or anywhere else), and before anything
-else: look through every shared map (each `shared/<name>/map.md`) for that card's id and its distinctive
-words, and withdraw each shared map that holds it, the overview and the document maps alike, by renaming
-`shared/<name>/` to `previous/shared-<name>-<stamp>/`. Leave shared maps that do not hold it. This stands even
-if the update is later refused or abandoned. New shared copies are made in step 8.
+else:
+
+1. **Write it down where it lasts.** Add the card's distinctive words (names, numbers, places, keys, amounts)
+   to `docs/decision-maps/private-words.md`, one per line starting with `- `. This file is the owner's list
+   of words that must never be shared. It stays next to the owner's maps, is never copied into `shared/`,
+   and is read again by every later run, so the decision holds even if this update is refused, abandoned or
+   cut off.
+2. **Withdraw every shared map that holds them**: run the shared check below and rename each shared map it
+   names, `shared/<name>/` to `previous/shared-<name>-<stamp>/`, the overview and the document maps alike.
+   Leave the others. New shared copies are made in step 8.
+
+**The shared check.** Run it at the start of every decisionflow run, after any withdrawal, and before
+anything in `shared/` is published. From `docs/decision-maps/`:
+`node -e "const fs=require('fs');if(!fs.existsSync('shared'))process.exit(0);const dir=fs.readdirSync('shared').find(d=>fs.existsSync('shared/'+d+'/decisionflow/model.js'));if(!dir)process.exit(0);const m=require('./shared/'+dir+'/decisionflow/model.js');const w=fs.existsSync('private-words.md')?m.readWords(fs.readFileSync('private-words.md','utf8')):[];let bad=0;for(const d of fs.readdirSync('shared')){const f='shared/'+d+'/map.md';if(!fs.existsSync(f))continue;const p=m.leaks(fs.readFileSync(f,'utf8'),w,f);if(p.length){bad=1;console.log(p.join('\\n'))}}process.exit(bad)"`
+It prints every shared map that holds a listed word, with the line, and fails. Each map it names is withdrawn
+before anything else happens; nothing in `shared/` is published until the check passes. Without Node, nothing
+in `shared/` is published: tell the owner the check waits for a computer with Node.
 
 ### The folders
 
@@ -85,6 +98,7 @@ nobody ever sees half of one version and half of another.
 | `docs/decision-maps/maps/<name>/` | the current owner's map: `map.md`, `map.html`, its `map.pdf` and `map.png` when the owner uses them, and its own copy of the page files, `decisionflow/` |
 | `docs/decision-maps/shared/<name>/` | the current shared map, the same files, made without the private cards. Only complete sets the owner approved: everything in `shared/` may be published |
 | `docs/decision-maps/work/<name>-<stamp>/` | a new version while it is made and checked. Never current, never shared |
+| `docs/decision-maps/private-words.md` | the owner's list of words that must never be shared (step 4). Never shared |
 | `docs/decision-maps/previous/<name>-<stamp>/` and `previous/shared-<name>-<stamp>/` | the versions that were replaced or withdrawn, each complete, with its own page files so it still opens. Never shared |
 
 `<name>` is the map's name: lower-case letters, digits and `-` (`overview`, `prd`, `it-rules`). The owner's
@@ -102,8 +116,8 @@ lines between two columns do not cross.
 
 ### 6. Check, then draw
 
-**Check the text copy before writing any page.** With Node:
-`node -e "const m=require('<work folder>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('<work folder>/map.md','utf8')).problems)"`
+**Check the text copy before writing any page.** With Node, from `docs/decision-maps/`:
+`node -e "const m=require('./work/<name>-<stamp>/decisionflow/model.js');console.log(m.read(require('fs').readFileSync('work/<name>-<stamp>/map.md','utf8')).problems)"`
 must print `[]`. Without Node, read it against map-format.md, and at least search it for `<!--` and
 `</script` (in any letter case): the page cannot carry them, so they are never pasted.
 
@@ -139,13 +153,15 @@ one: on the next try, finish the renames from where they stopped; the complete w
 Never share a page, text copy, PDF or picture that holds a private card: the page shows **Not for sharing**
 across its top, and the owner's files stay on the owner's computer.
 
-1. **List the private words.** For each card the owner marked private, write down its distinctive words
-   (names, numbers, places, keys, amounts). Ask the owner for any other word that must not be shared.
+1. **Read the private words.** Run the shared check (step 4). Take every word in `private-words.md`, add the
+   distinctive words of any card marked private that are not listed yet (writing them into the file first),
+   and ask the owner for any other word that must not be shared.
 2. **Make sure no old shared copy is still out.** If `shared/<name>/` exists, rename it to
    `previous/shared-<name>-<stamp>/` now (step 7 usually did this already).
 3. **Make the shared copy from the owner's current `maps/<name>/map.md`, every time** (never edit an old shared
    copy), in a new work folder `work/shared-<name>-<stamp>/` with its own page files (as in step 5). With
-   Node, this writes nothing unless the copy passes:
+   Node, from `docs/decision-maps/`, this writes nothing unless the copy passes (put every word from part 1
+   in the list):
    `node -e "const fs=require('fs'),m=require('./maps/<name>/decisionflow/model.js');const r=m.share(fs.readFileSync('maps/<name>/map.md','utf8'),['word one','word two']);console.log(r.removed,r.problems);if(r.text===null)process.exit(1);fs.writeFileSync('<work folder>/map.md',r.text)"`.
    `share()` removes the private cards and their links, keeps every other line as written, and refuses the
    copy if any listed word is still in any line of it, naming the line, whatever the letter case or the way
@@ -165,6 +181,7 @@ across its top, and the owner's files stay on the owner's computer.
    shared page. Wait for a yes.
 8. **Only then rename the work folder to `shared/<name>/`.** If anything above is refused or not approved,
    nothing goes into `shared/`; tell the owner what happened, and leave the work folder for the next try.
+   Before anything in `shared/` is published, run the shared check (step 4) once more: it must pass.
 
 ### 9. Keep it current
 

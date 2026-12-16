@@ -34,8 +34,9 @@ A patient books a 20-minute visit
 - **Every line starts at the left edge.** A line that starts with a space or a tab is refused, so nothing
   indented can be read as something else (an indented `- private: yes` is never a title).
 - After the colon of a `- key:` line come one or more ordinary spaces or tabs, then the words, which start
-  with a visible character: a letter, a digit, a punctuation mark or a symbol (not a joining mark or an
-  invisible character). Any other space there (a non-breaking space, alone or after a tab) is refused.
+  with a visible character: a letter, a digit, a punctuation mark or a symbol (not a joining mark, an
+  invisible character, or a character that draws as nothing, such as a Hangul filler or the blank Braille
+  pattern). The same goes for the first character of a heading and of a card's title. Any other space there (a non-breaking space, alone or after a tab) is refused.
 - A heading has exactly one ordinary space after its `#`, `##` or `###`, then a visible character (as above). Two
   spaces, a tab, a non-breaking space, or any mix of them, are refused.
 - Lengths are counted in characters as a reader sees them: an accented letter is one, whether it is stored as

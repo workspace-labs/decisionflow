@@ -61,9 +61,18 @@
 
   // "- key: value" → [key, value]; anything else → null. The key is lower-case letters only; after the colon
   // come one or more spaces or tabs (map-format.md, "How lines are read").
+  /* A visible character: a letter, digit, punctuation mark or symbol that is not one of the characters that
+     draw as nothing (Hangul fillers, the blank Braille pattern, wide and narrow spaces). */
+  var BLANKS = /[\u115F\u1160\u3164\uFFA0\u2800\u2000-\u200A\u202F\u205F\u3000]/;
+  var SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
+  function visibleStart(t) { var c = Array.from(t)[0] || ""; return SEEN.test(c) && !BLANKS.test(c); }
+  function hasVisible(t) { return Array.from(t).some(function (c) { return SEEN.test(c) && !BLANKS.test(c); }); }
+
   function field(line) {
-    var m = /^- ([a-z]+):(?:[ \t]+([\p{L}\p{N}\p{P}\p{S}].*)?)?$/u.exec(line);   // after the spaces or tabs, a visible character (a letter, digit, punctuation or symbol) starts the value
-    return m ? [m[1], m[2] || ""] : null;
+    var m = /^- ([a-z]+):(?:[ \t]+(.*))?$/.exec(line);
+    if (!m) return null;
+    if (m[2] && !(visibleStart(m[2]) && hasVisible(m[2]))) return null;   // the value starts with a visible character
+    return [m[1], m[2] || ""];
   }
 
   /* Reads the text copy. Returns { map, problems }: map is null when there are problems.
@@ -104,7 +113,8 @@
       var line = raw.replace(/[ \t]+$/, "");
       if (!line.trim()) return;
       if (/^\s/.test(line)) { say(n, "the line starts with a space or a tab. Every line starts at the left edge, so nothing indented is read as something else."); return; }
-      if (/^#{1,3}[^#\p{L}\p{N}\p{P}\p{S}]/u.test(line) && !/^#{1,3} [\p{L}\p{N}\p{P}\p{S}]/u.test(line)) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
+      var hm = /^(#{1,3})([^#][\s\S]*)$/.exec(line);
+      if (hm && !(hm[2].charAt(0) === " " && visibleStart(hm[2].slice(1)))) { say(n, "write one space after the \"#\" signs of a heading, no more."); if (!sawTitle) { sawTitle = true; where = "head"; } return; }
       if (/<!--|<\/script/i.test(line)) { say(n, "the text holds \"<!--\" or \"</script\", which the page cannot carry. Write it another way."); return; }
 
       if (!sawTitle) {
@@ -112,6 +122,7 @@
         var t = /^# (.+)$/.exec(line);
         if (!t) { say(n, "the map must start with its title, a line that begins with \"# \"."); return; }
         map.title = t[1].trim(); tooLong(n, "The title", map.title, LIMITS.title);
+        if (!hasVisible(map.title)) say(n, "the title has no visible words.");
         return;
       }
 
@@ -168,6 +179,7 @@
         if (!f) {
           if (/^-/.test(line)) { say(n, "this line begins with \"-\" but is not \"- key: value\"; a card's title may not begin with \"-\"."); return; }
           if (card.title) { say(n, "the card \"" + card.id + "\" already has its title; put more words in \"- why:\"."); return; }
+          if (!visibleStart(line)) { say(n, "a card's title starts with a visible character."); return; }
           card.title = line.trim(); tooLong(n, "The card title", card.title, LIMITS.cardTitle); return;
         }
         if (!card.title) { say(n, "the card \"" + card.id + "\" needs its title before any \"- key:\" line."); return; }
@@ -270,6 +282,30 @@
 
   function word(card) { return card.label || WORDS[card.kind]; }
 
+  /* The owner's private-words list (private-words.md): one word or phrase per "- " line, nothing else read.
+     It is kept next to the owner's maps, never shared, and outlives any one session (SKILL.md, step 4). */
+  function readWords(text) {
+    return clean(text).split("\n").map(function (l) { var m = /^- (.+)$/.exec(l.replace(/[ \t]+$/, "")); return m ? m[1].trim() : ""; })
+      .filter(Boolean);
+  }
+
+  // Which listed private words a text still holds, as problems naming the line (empty when it holds none).
+  var fold = function (t) { return String(t).normalize("NFKC").toLowerCase().toUpperCase().normalize("NFKC"); };
+  function leaks(text, words, where) {
+    var problems = [];
+    var lines = clean(text).split("\n");
+    (words || []).forEach(function (w) {
+      w = String(w || "").trim();
+      if (!w) return;
+      var want = fold(w);
+      lines.forEach(function (line, i) {
+        if (fold(line).indexOf(want) >= 0)
+          problems.push((where || "Shared copy") + ", line " + (i + 1) + ": it still holds the private words \"" + w + "\". Rewrite that line with the owner, or mark the card private.");
+      });
+    });
+    return problems;
+  }
+
   /* The shared copy (ADR 0003): the same text without the private cards and every link that touches one, with
      "- copy: shared" under the date. Every other line is kept exactly as written (line endings become LF and a
      byte-order mark is dropped); a removed card takes the blank lines that follow it.
@@ -298,25 +334,15 @@
     });
     var shared = out.join("\n");
     var problems = read(shared).problems.slice();
-    // Words are compared as a reader sees them, one line at a time: the same letters in any case, whether an
-    // accent is stored with its letter or after it, and look-alike forms (full-width letters, ligatures) folded
-    // together (Unicode NFKC, then upper case). A word split across two lines is not found: the owner reads.
-    // Lower case, then upper case: lower case alone turns a final Greek sigma into a different letter, upper
-    // case alone keeps the capital ẞ apart from ß; both together fold them (Σ σ ς → Σ; ẞ ß → SS).
-    var fold = function (t) { return String(t).normalize("NFKC").toLowerCase().toUpperCase().normalize("NFKC"); };
-    (words || []).forEach(function (w) {
-      w = String(w || "").trim();
-      if (!w) return;
-      var want = fold(w);
-      shared.split("\n").forEach(function (line, i) {
-        if (fold(line).indexOf(want) >= 0)
-          problems.push("Shared copy, line " + (i + 1) + ": it still holds the private words \"" + w + "\". Rewrite that line with the owner, or mark the card private.");
-      });
-    });
+    // Words are compared as a reader sees them, one line at a time: the same letters in any case (lower, then
+    // upper: Σ σ ς → Σ; ẞ ß → SS), whether an accent is stored with its letter or after it, and look-alike
+    // forms (full-width letters, ligatures) folded together (Unicode NFKC). A word split across two lines is
+    // not found: the owner reads.
+    problems = problems.concat(leaks(shared, words));
     return { text: problems.length ? null : shared, problems: problems, removed: removed };
   }
 
-  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share };
+  var api = { VERSION: VERSION, KINDS: KINDS, LIMITS: LIMITS, MAX: MAX, read: read, privates: privates, word: word, count: count, share: share, readWords: readWords, leaks: leaks };
   root.Decisionflow = root.Decisionflow || {};
   root.Decisionflow.model = api;
   if (typeof module === "object" && module.exports) module.exports = api;

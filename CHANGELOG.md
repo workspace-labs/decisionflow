@@ -15,5 +15,6 @@ First version.
 - Prints one PDF page the size of the map, or a picture, with Chrome or Edge.
 - A card the documents link to nothing says so (`- alone:`), instead of an invented line.
 - `share()` in `model.js` makes the shared copy, keeping every other line as written, and refuses it (writing nothing) if any listed private word remains; each map is one folder; a new version is made and checked in its own work folder and replaces the old one by renaming whole folders, and a shared map is withdrawn as soon as one of its cards is marked private, so `shared/` only ever holds complete, approved maps.
+- `private-words.md` keeps the owner's privacy decisions across sessions; a shared check of every shared map runs at the start of every run, after any withdrawal and before anything is published.
 - A missing font or a too-wide heading is refused; history days, spaces after a colon and heading spaces follow exact rules.
 - Examples: Cedar Clinic, a made-up booking website (whole project, its shared copy, and the PRD).

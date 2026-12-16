@@ -37,6 +37,8 @@ Next to `maps/`: `shared/<name>/` holds only complete shared copies you approved
 marked private; everything in `shared/` may be published. `work/` holds new versions while they are made and
 checked, and `previous/` the versions they replaced: neither is current, neither is shared. A new version
 replaces the old one by renaming whole folders, so you never see half of one and half of another.
+`private-words.md` is your list of words that must never be shared: every shared copy, and everything in
+`shared/` before it is published, is checked against it.
 
 Every map has the same parts: columns of cards, left to right; a title and a key; and lines with a word or two
 on them (`so`, `needs a backend`, `waits for`).

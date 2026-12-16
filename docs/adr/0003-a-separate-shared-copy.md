@@ -30,8 +30,12 @@ private card. There is no view switch.
   whole. The shared map is withdrawn (renamed into `previous/`) the moment the owner marks one of its cards
   private, and again before any new version of the owner's map goes in; a new shared copy is made, read and
   approved in its own work folder and only then renamed to `shared/<name>/`. `shared/` holds only complete,
-  approved maps (reviews 3 and 4, F14, F15, F16). Without Node, sharing waits: a word search by hand misses
-  a word stored another way.
+  approved maps (reviews 3 to 5, F14 to F17). Without Node, sharing waits: a word search by hand misses a
+  word stored another way.
+- A privacy decision lasts: the private words go into `private-words.md` first, before any withdrawal, so a
+  withdrawal cut off halfway, or a later session that never saw it, still finds them. Every run, every
+  withdrawal and every publication starts with the shared check of every `shared/<name>/map.md` against that
+  list; nothing in `shared/` is published until it passes (review 6, F14).
 - The shared folder carries its own copy of the page's files, so it draws on its own (F08).
 - On every refresh the shared copy is made again from the owner's copy, never edited.
 - A shared copy is checked like any map: removing private cards can leave a card with no link, and then the
