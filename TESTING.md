@@ -10,7 +10,12 @@ F07, F10, F11 and F12, and found F13 and F14; review 3 closed F07, F11 and F13, 
 F12 and F14, and found F15; review 4 reopened F01, F10, F12, F14 and F15 and found F16. Each is answered in
 the code, the tests and `docs/adr/`. Review 5 reopened F01, F10, F12 and F14 and found F17 to F19. Review 6 reopened F10 and F14 and found F20.
 Review 7 reopened F10 and F14 and found F21. Review 8 closed F10, F14 and F21 and found F22 to F26. Review 9 reopened F22 and found F27 to F30. Review 10 reopened F22, F27 and F28 and found F31 and F32. Review 11 reopened F28 and F32 and found F33 and
-F34. Review 12 reopened F32 and F34 and found F35 and F36. **Review 13 has not happened yet.**
+F34. Review 12 reopened F32 and F34 and found F35 and F36. **Review 13 APPROVED 0.1.0 at `2ae120a`**: all
+open findings closed. The reviewer's own run: 72 passed, 0 failed, 0 skipped (Node.js 20.20.2, Chrome 159, macOS
+27.2.1, Poppler 26.07.0), plus its own timing and permission probes and a `pdftotext` check of a real printed
+PDF. Its one wording note (a pass covers the maps listed in that run; any change needs a fresh check) was
+added to SKILL.md and ADR 0003 after the approval, words only. Windows, Linux, other browsers, installation
+and publication were outside its review.
 
 ### The builder's tests, after review 12
 

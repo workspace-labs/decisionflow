@@ -94,7 +94,8 @@ files, and prints (if any) that match their seal (step 7), and nothing else in t
 hidden `.DS_Store` a Mac adds: delete it, since it can list old file names). Every entry must be what its name
 says: a file where a file belongs, a folder where a folder belongs, and never a link. With anything in
 `shared/`, `private-words.md` must exist (it may be empty), or the check fails. It passes only when every
-shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
+shared map it found was read and passed. A pass covers the maps that were in `shared/` when it ran: after
+any change to `shared/`, run it again. Run it at the start of every decisionflow run, after any withdrawal,
 and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**
 Without Node, nothing in `shared/` is published: tell the owner the check waits for a computer with Node.
 

@@ -35,8 +35,8 @@ private card. There is no view switch.
 - A privacy decision lasts: the private card's id and words go into `private-words.md` first, before any
   withdrawal, so a withdrawal cut off halfway, a later session that never saw it, or the card reworded, still
   finds them. The shared check (`cli.js shared-check`, with the skill's own reader) runs at the start of every
-  run, after every withdrawal and before every publication; it passes only when every shared map was read,
-  is complete and holds nothing on the list. Nothing in `shared/` is published until it passes (reviews 6 and
+  run, after every withdrawal and before every publication; it passes only when every shared map it listed was read,
+  is complete and holds nothing on the list (a pass covers what was in `shared/` when it ran; any change needs a fresh check). Nothing in `shared/` is published until it passes (reviews 6 and
   7, F14). Words are read from the file, never typed into a command, so no shell can change them (F21).
 - The check reads more than the text: a shared map passes only as a complete set whose page carries exactly
   its `map.md` and whose PDF and picture (if any) are the ones `cli.js print` made from that page and sealed
