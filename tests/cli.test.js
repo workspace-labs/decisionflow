@@ -180,6 +180,9 @@ test("round 9: a shared folder holds only what the check accounts for; a missing
       assert.equal(r.code, 1, stray); assert.match(r.out, new RegExp("shared/prd: " + stray.replace(/[.]/g, "\\.") + " does not belong"));
       fs.rmSync(path.join(p.dir, "shared/prd", stray));
     }
+    fs.writeFileSync(path.join(p.dir, "shared/prd/.DS_Store"), "x");
+    assert.match(p.run("shared-check", ".").out, /\.DS_Store is a hidden file the computer added/);
+    fs.rmSync(path.join(p.dir, "shared/prd/.DS_Store"));
     // No private list, or a folder in its place: nothing may be published.
     fs.rmSync(path.join(p.dir, "private-words.md"));
     let r = p.run("shared-check", ".");

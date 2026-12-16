@@ -90,7 +90,8 @@ in double quotes, as written here, so a path with spaces stays one path.
 **The shared check:** `node "<cli>" shared-check "."` It reads every map in `shared/` with the skill's own
 reader and fails, naming each map and line, if a shared map holds a card or word on the private list, does
 not read, or is not a complete set: its `map.md`, a `map.html` that carries exactly that text, all its page
-files, and prints (if any) that match their seal (step 7), and nothing else in the folder. With anything in
+files, and prints (if any) that match their seal (step 7), and nothing else in the folder (not even a
+hidden `.DS_Store` a Mac adds: delete it, since it can list old file names). With anything in
 `shared/`, `private-words.md` must exist (it may be empty), or the check fails. It passes only when every
 shared map was read and passed. Run it at the start of every decisionflow run, after any withdrawal,
 and before anything in `shared/` is published: **nothing in `shared/` may be published until it passes.**

@@ -71,7 +71,10 @@ function embedded(html) {
 function setProblems(folder, label) {
   const p = [];
   for (const rel of everything(folder, ""))
-    if (!ALLOWED.has(rel)) p.push(label + ": " + rel + " does not belong in a shared map. A shared folder holds only its map, page, prints, seal and page files.");
+    if (ALLOWED.has(rel)) continue;
+    else if (/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/.test(rel))
+      p.push(label + ": " + rel + " is a hidden file the computer added (it can list old file names). Delete it before publishing.");
+    else p.push(label + ": " + rel + " does not belong in a shared map. A shared folder holds only its map, page, prints, seal and page files.");
   for (const part of ["map.md", "map.html"].concat(PAGE_FILES))
     if (!isFile(path.join(folder, part))) p.push(label + ": not a complete set, " + part + " is missing (or is not a file).");
   if (p.length) return p;
