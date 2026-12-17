@@ -10,7 +10,9 @@ const { spawnSync } = require("node:child_process");
 const ROOT = path.join(__dirname, "../..");
 const TEMPLATE = path.join(ROOT, "skills/decisionflow/assets/template");
 const EXAMPLES = path.join(ROOT, "skills/decisionflow/examples");
-const example = (name) => fs.readFileSync(path.join(EXAMPLES, name), "utf8");
+// Examples are logical text fixtures. Tests of physical line endings construct those bytes explicitly.
+const example = (name) => fs.readFileSync(path.join(EXAMPLES, name), "utf8").replace(/\r\n?/g, "\n");
+const embed = (html, text) => html.replace(/(<script type="text\/markdown" id="map">(?:\r\n|\r|\n))[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b);
 
 // DECISIONFLOW_BROWSER may name any Chrome or Edge the list below misses.
 const BROWSER = [
@@ -55,7 +57,7 @@ function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "m
     if (prepare) prepare(path.join(dir, "doc"));     // a test may rearrange the copy first (a folder, a missing font)
     const page = path.join(dir, "doc", at);
     const html = fs.readFileSync(page, "utf8");
-    const filled = html.replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b);
+    const filled = embed(html, text);
     assert.notEqual(filled, html, "the text copy was not embedded");
     fs.writeFileSync(page, filled);
     const url = "file://" + (page.startsWith("/") ? "" : "/") + page.split(path.sep).join("/") + (query ? "?" + query : "");
@@ -81,8 +83,13 @@ function draw(text, { query = "", pdf = false, png = "", prepare = null, at = "m
       result.pdf = fs.readFileSync(out);
     }
     if (png) {
-      const [w, h] = result.size.length ? result.size : [1400, 1000];
-      run([profile, "--window-size=" + w + "," + h, "--force-device-scale-factor=2", "--screenshot=" + png, url]);
+      // Exercise the shipped print path, not a parallel --screenshot implementation in this helper.
+      assert.equal(at, "map.html");
+      fs.writeFileSync(path.join(dir, "doc/map.md"), text);
+      const printed = spawnSync(process.execPath, [path.join(TEMPLATE, "decisionflow/cli.js"), "print", path.join(dir, "doc"), BROWSER],
+        { encoding: "utf8", timeout: 120000 });
+      assert.equal(printed.status, 0, printed.stdout + printed.stderr);
+      fs.copyFileSync(path.join(dir, "doc/map.png"), png);
     }
     return result;
   } finally {
@@ -107,4 +114,4 @@ function pdfText(buf) {
   }
 }
 
-module.exports = { pdfText,  BROWSER, skip, launches, example, draw, ROOT, TEMPLATE };
+module.exports = { pdfText, BROWSER, skip, launches, example, embed, draw, ROOT, TEMPLATE };

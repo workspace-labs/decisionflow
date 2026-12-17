@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { example, TEMPLATE } = require("./support/page.js");
+const { example, embed, TEMPLATE } = require("./support/page.js");
 
 const CLI = path.join(TEMPLATE, "decisionflow/cli.js");
 function project() {
@@ -14,7 +14,7 @@ function project() {
     fs.mkdirSync(path.join(dir, folder), { recursive: true });
     if (full) {
       fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(dir, folder, "decisionflow"), { recursive: true });
-      const html = fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8").replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b);
+      const html = embed(fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8"), text);
       fs.writeFileSync(path.join(dir, folder, "map.html"), html);
     }
     fs.writeFileSync(path.join(dir, folder, "map.md"), text);
@@ -147,6 +147,62 @@ test("a complete set: every page file is a file, and the page carries exactly ma
   } finally { p.done(); }
 });
 
+test("print and shared-check ignore only line-ending differences between the page and map.md", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    const text = example("cedar-clinic-overview-shared.md");
+    p.put("shared/map", text);
+    const page = fs.readFileSync(path.join(p.dir, "shared/map/map.html"), "utf8").replace(/\r\n?/g, "\n");
+    for (const [pageEnd, textEnd] of [["\n", "\r\n"], ["\r\n", "\n"], ["\r", "\n"], ["\n", "\r"]]) {
+      p.write("shared/map/map.html", page.replace(/\n/g, pageEnd));
+      p.write("shared/map/map.md", text.replace(/\n/g, textEnd));
+      let r = p.run("shared-check", ".");
+      assert.equal(r.code, 0, r.out);
+      r = p.run("print", "shared/map", "missing-browser");
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, /No browser at missing-browser/, "print rejected identical logical text before browser selection");
+      // Every other difference still fails, even when the two files also use different line endings.
+      for (const changed of [text.replace("Cedar Clinic", "Birch Clinic"), text.replace("- date:", "- date: "),
+        text.replace("\n\n", "\n"), text + "\n", text.replace(/\n$/, ""), "\uFEFF" + text]) {
+        assert.notEqual(changed, text, "the negative fixture must actually differ");
+        p.write("shared/map/map.md", changed.replace(/\n/g, textEnd));
+        r = p.run("shared-check", ".");
+        assert.equal(r.code, 1, r.out); assert.match(r.out, /carries a different text/);
+        r = p.run("print", "shared/map", "missing-browser");
+        assert.equal(r.code, 1, r.out); assert.match(r.out, /does not carry exactly map\.md/);
+      }
+    }
+  } finally { p.done(); }
+});
+
+test("share writes LF for LF, CRLF and CR inputs; seals still fingerprint raw bytes", () => {
+  const p = project();
+  try {
+    p.write("private-words.md", "");
+    const owner = example("cedar-clinic-overview.md"), shared = example("cedar-clinic-overview-shared.md");
+    for (const [name, end] of [["lf", "\n"], ["crlf", "\r\n"], ["cr", "\r"]]) {
+      p.put("maps/owner", owner.replace(/\n/g, end));
+      const r = p.run("share", "maps/owner/map.md", "private-words.md", "work/" + name + "/map.md");
+      assert.equal(r.code, 0, r.out);
+      assert.equal(fs.readFileSync(path.join(p.dir, "work", name, "map.md"), "utf8"), shared);
+    }
+    p.put("shared/map", shared);
+    p.write("shared/map/map.pdf", "synthetic pdf");
+    p.write("shared/map/map.png", "synthetic png");
+    const seal = {};
+    for (const name of ["map.md", "map.html", "map.pdf", "map.png"])
+      seal[name] = require("node:crypto").createHash("sha256").update(fs.readFileSync(path.join(p.dir, "shared/map", name))).digest("hex");
+    p.write("shared/map/map.seal", JSON.stringify(seal));
+    assert.equal(p.run("shared-check", ".").code, 0);
+    p.write("shared/map/map.md", shared.replace(/\n/g, "\r\n"));
+    const r = p.run("shared-check", ".");
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /map\.md is not the file that was sealed/);
+    assert.doesNotMatch(r.out, /carries a different text/);
+  } finally { p.done(); }
+});
+
 test("prints in shared/ must match their seal: unsealed or stale prints fail", () => {
   const p = project();
   try {
@@ -203,7 +259,16 @@ test("round 9: a shared folder holds only what the check accounts for; a missing
   } finally { p.done(); }
 });
 
-test("round 10: every entry is judged by what it really is; links, a file named shared and an unreadable list are named plainly", () => {
+function link(t, target, at, type) {
+  try { fs.symlinkSync(target, at, type); return true; }
+  catch (e) {
+    if (!["EPERM", "EACCES", "ENOSYS", "ENOTSUP"].includes(e.code)) throw e;
+    t.skip("link assertions only: this system refused symlink creation (" + e.code + ")");
+    return false;
+  }
+}
+
+test("round 10: every entry is judged by what it really is; links, a file named shared and an unreadable list are named plainly", async (t) => {
   const p = project();
   try {
     p.write("private-words.md", "");
@@ -221,11 +286,13 @@ test("round 10: every entry is judged by what it really is; links, a file named 
     fs.rmSync(f("decisionflow/fonts/OFL-PlusJakartaSans.txt"), { recursive: true }); fs.copyFileSync(path.join(TEMPLATE, "decisionflow/fonts/OFL-PlusJakartaSans.txt"), f("decisionflow/fonts/OFL-PlusJakartaSans.txt"));
     assert.equal(p.run("shared-check", ".").code, 0);
     // Broken links at the print and seal names count as there, and are refused.
-    for (const name of ["map.pdf", "map.png", "map.seal"]) {
-      fs.symlinkSync(path.join(p.dir, "nowhere-" + name), f(name));
-      fail(new RegExp(name.replace(".", "\\.") + " is a link"));
-      fs.rmSync(f(name));
-    }
+    await t.test("broken links at the print and seal names", (t) => {
+      for (const name of ["map.pdf", "map.png", "map.seal"]) {
+        if (!link(t, path.join(p.dir, "nowhere-" + name), f(name), "file")) return;
+        fail(new RegExp(name.replace(".", "\\.") + " is a link"));
+        fs.rmSync(f(name));
+      }
+    });
     // A seal that is a folder is named.
     fs.mkdirSync(f("map.seal"));
     fail(/map\.seal should be a file, not a folder/);
@@ -244,22 +311,32 @@ test("round 10: every entry is judged by what it really is; links, a file named 
   } finally { p.done(); }
 });
 
-test("round 11: a linked map folder or map.md is refused without reading its target; an unreadable print or shared folder is named", () => {
+test("round 11: a linked map folder or map.md is refused without reading its target; an unreadable print or shared folder is named", async (t) => {
   const p = project();
   try {
     p.write("private-words.md", "- card: server\n");
     p.put("shared/prd", example("cedar-clinic-prd.md"));
     p.put("elsewhere/overview", example("cedar-clinic-overview-shared.md"));
-    fs.symlinkSync(path.join(p.dir, "elsewhere/overview"), path.join(p.dir, "shared/overview"));
-    let r = p.run("shared-check", ".");
-    assert.equal(r.code, 1); assert.match(r.out, /shared\/overview: a link, not a map folder/);
-    assert.ok(!/the card "server"/.test(r.out), "the link's target was read: " + r.out);
-    fs.rmSync(path.join(p.dir, "shared/overview"));
+    await t.test("a linked map folder is refused without reading its target", (t) => {
+      const at = path.join(p.dir, "shared/overview");
+      if (!link(t, path.join(p.dir, "elsewhere/overview"), at, "dir")) return;
+      try {
+        const r = p.run("shared-check", ".");
+        assert.equal(r.code, 1); assert.match(r.out, /shared\/overview: a link, not a map folder/);
+        assert.ok(!/the card "server"/.test(r.out), "the link's target was read: " + r.out);
+      } finally { fs.rmSync(at); }
+    });
     // map.md as a link: refused, and the target's private card is not reported as if it were the shared text.
-    fs.rmSync(path.join(p.dir, "shared/prd/map.md"));
-    fs.symlinkSync(path.join(p.dir, "elsewhere/overview/map.md"), path.join(p.dir, "shared/prd/map.md"));
-    r = p.run("shared-check", ".");
-    assert.equal(r.code, 1); assert.match(r.out, /shared\/prd: map\.md is a link/); assert.ok(!/the card "server"/.test(r.out), r.out);
+    await t.test("a linked map.md is refused without reading its target", (t) => {
+      const at = path.join(p.dir, "shared/prd/map.md"), original = fs.readFileSync(at);
+      fs.rmSync(at);
+      try {
+        if (!link(t, path.join(p.dir, "elsewhere/overview/map.md"), at, "file")) return;
+        const r = p.run("shared-check", ".");
+        assert.equal(r.code, 1); assert.match(r.out, /shared\/prd: map\.md is a link/); assert.ok(!/the card "server"/.test(r.out), r.out);
+      } finally { fs.rmSync(at, { force: true }); fs.writeFileSync(at, original); }
+    });
+    assert.equal(p.run("shared-check", ".").code, 0);
     fs.rmSync(path.join(p.dir, "shared/prd"), { recursive: true });
     if (process.platform !== "win32" && process.getuid && process.getuid() !== 0) {
       // An unreadable print is named, and the map's other problems are still named.
@@ -270,13 +347,13 @@ test("round 11: a linked map folder or map.md is refused without reading its tar
       fs.writeFileSync(path.join(p.dir, "shared/prd/map-old.pdf"), "old");
       fs.chmodSync(path.join(p.dir, "shared/prd/map.pdf"), 0o000);
       try {
-        r = p.run("shared-check", ".");
+        const r = p.run("shared-check", ".");
         assert.equal(r.code, 1);
         assert.match(r.out, /map\.pdf cannot be read \(EACCES\)/); assert.match(r.out, /map-old\.pdf does not belong/);
       } finally { fs.chmodSync(path.join(p.dir, "shared/prd/map.pdf"), 0o644); }
       fs.chmodSync(path.join(p.dir, "shared"), 0o000);
       try {
-        r = p.run("shared-check", ".");
+        const r = p.run("shared-check", ".");
         assert.equal(r.code, 1); assert.match(r.out, /cannot be read \(EACCES\)\. Nothing in it may be published/); assert.ok(!/at Object|scandir.*\n\s+at /.test(r.out), r.out);
       } finally { fs.chmodSync(path.join(p.dir, "shared"), 0o755); }
     }
@@ -312,7 +389,7 @@ test("shared-check accepts a new hand map beside a 0.1.0 clean folder", () => {
     p.put("shared/legacy", clean);
     const legacy = path.join(p.dir, "shared/legacy");
     const html = fs.readFileSync(path.join(legacy, "map.html"), "utf8")
-      .replace(/^<(?:link|script) [^\n]*(?:hand\.css|hand\.js|rough\.js).*\n/gm, "");
+      .replace(/^<(?:link|script) [^\r\n]*(?:hand\.css|hand\.js|rough\.js)[^\r\n]*(?:\r\n|\r|\n)/gm, "");
     fs.writeFileSync(path.join(legacy, "map.html"), html);
     const oldPageFiles = ["cli.js", "decisionflow.css", "layout.js", "model.js", "render.js", "fonts"];
     for (const file of fs.readdirSync(path.join(legacy, "decisionflow"))) {
@@ -332,10 +409,15 @@ test("shared-check accepts a new hand map beside a 0.1.0 clean folder", () => {
     const explicit = clean.replace(/^(# .+)$/m, "$1\n- look:\tclean  ");
     p.write("shared/legacy/map.md", explicit);
     p.write("shared/legacy/map.html", html.replace(clean, explicit));
-    const refused = p.run("shared-check", ".");
-    assert.equal(refused.code, 1, refused.out);
-    assert.match(refused.out, /shared\/legacy: .*map\.html does not reference decisionflow\/hand\.css/);
-    assert.doesNotMatch(refused.out, /shared\/hand/);
+    for (const end of ["\n", "\r\n", "\r"]) {
+      p.write("shared/legacy/map.md", explicit.replace(/\n/g, end));
+      p.write("shared/legacy/map.html", html.replace(clean, explicit).replace(/\r\n?|\n/g, end));
+      const refused = p.run("shared-check", ".");
+      assert.equal(refused.code, 1, refused.out);
+      assert.match(refused.out, /shared\/legacy: .*map\.html does not reference decisionflow\/hand\.css/);
+      assert.doesNotMatch(refused.out, /shared\/hand/);
+      assert.match(p.run("print", "shared/legacy", "missing-browser").out, /map\.html does not reference decisionflow\/hand\.css/);
+    }
   } finally { p.done(); }
 });
 

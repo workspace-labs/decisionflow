@@ -24,6 +24,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const model = require("./model.js");
+const capture = require("./capture.js");
 
 const USAGE = ["Use one of:",
   "  node cli.js check <map.md>",
@@ -47,7 +48,7 @@ const HAND_PAGE_FILES = HAND_REFERENCES.map(([file]) => file).concat([
 // anything the check has not accounted for, keeps the folder from passing.
 const ALLOWED_DIRS = new Set(["decisionflow", "decisionflow/fonts"]);
 const ALLOWED = new Set(["map.md", "map.html", "map.pdf", "map.png", "map.seal",
-  "decisionflow/cli.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES, HAND_PAGE_FILES));
+  "decisionflow/cli.js", "decisionflow/capture.js", "decisionflow/fonts/OFL-PlusJakartaSans.txt"].concat(PAGE_FILES, HAND_PAGE_FILES));
 function everything(folder, base) {
   const out = [];
   for (const name of fs.readdirSync(folder).sort()) {
@@ -79,7 +80,9 @@ function sha(f) { return crypto.createHash("sha256").update(fs.readFileSync(f)).
 
 // The text the page carries: everything between its two "map" script lines, without the one line break the
 // template puts after the opening line (the page drops it too). null if the page has no such block.
-const MAP_SCRIPT = /<script type="text\/markdown" id="map">\r?\n([\s\S]*?)<\/script>/;
+const MAP_SCRIPT = /<script type="text\/markdown" id="map">(?:\r\n|\r|\n)([\s\S]*?)<\/script>/;
+// Only line endings are interchangeable here: no trim, BOM removal or other text normalization.
+function lf(text) { return text.replace(/\r\n?/g, "\n"); }
 function embedded(html) {
   const m = MAP_SCRIPT.exec(html);
   return m ? m[1] : null;
@@ -90,7 +93,7 @@ function embedded(html) {
 function handPageProblems(html, md, hasFile) {
   const page = html.replace(MAP_SCRIPT, "");
   const absent = HAND_REFERENCES.filter(([, tag]) => !page.includes(tag));
-  if (absent.length === HAND_REFERENCES.length && !/^- look:[ \t]+(?:hand|clean)[ \t]*$/m.test(md)) return [];
+  if (absent.length === HAND_REFERENCES.length && !/^- look:[ \t]+(?:hand|clean)[ \t]*$/m.test(lf(md))) return [];
   return absent.map(([file]) => "map.html does not reference " + file + ". Copy the current template again.")
     .concat(HAND_PAGE_FILES.filter((file) => !hasFile(file)).map((file) => file + " is missing."));
 }
@@ -117,7 +120,7 @@ function setProblems(folder, label) {
   const html = fs.readFileSync(path.join(folder, "map.html"), "utf8");
   const carried = embedded(html);
   if (carried === null) p.push(label + ": map.html has no map text in it.");
-  else if (carried !== md) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
+  else if (lf(carried) !== lf(md)) p.push(label + ": map.html carries a different text from map.md. Paste map.md into it again, then print again.");
   for (const problem of handPageProblems(html, md, (file) => kind(path.join(folder, file)) !== null))
     p.push(label + ": not a complete set, " + problem);
   // Prints and seal: anything at these names counts as there (a broken link, a folder), and is judged.
@@ -169,7 +172,7 @@ function run(b, args) {
       "--user-data-dir=" + profile].concat(args), { encoding: "utf8", timeout: 120000 });
   } finally { fs.rmSync(profile, { recursive: true, force: true }); }
 }
-function print(args) {
+async function print(args) {
   if (args.length < 1 || args.length > 2) return usage("print takes a map folder and, if needed, a browser's path.");
   const folder = path.resolve(args[0]);
   if (!isDir(folder)) { out(["No map folder at " + args[0] + "."]); return 1; }
@@ -177,24 +180,35 @@ function print(args) {
     if (!isFile(path.join(folder, part))) { out(["Not a complete map folder: " + part + " is missing."]); return 1; }
   const md = fs.readFileSync(path.join(folder, "map.md"), "utf8");
   const html = fs.readFileSync(path.join(folder, "map.html"), "utf8");
-  if (embedded(html) !== md) { out(["map.html does not carry exactly map.md. Paste it again first."]); return 1; }
+  const carried = embedded(html);
+  if (carried === null || lf(carried) !== lf(md)) { out(["map.html does not carry exactly map.md. Paste it again first."]); return 1; }
   const handProblems = handPageProblems(html, md, (file) => isFile(path.join(folder, file)));
   if (handProblems.length) { out(handProblems.map((problem) => "Not a complete map folder: " + problem)); return 1; }
   const b = browser(args[1]);
   if (!b) { out([args[1] ? "No browser at " + args[1] + "." : "No Chrome or Edge found. Give its path as the last argument."]); return 1; }
   const url = "file://" + (folder.startsWith("/") ? "" : "/") + path.join(folder, "map.html").split(path.sep).join("/").split("/").map(encodeURIComponent).join("/").replace(/^\/?([A-Za-z])%3A/, "/$1:");
-  const dom = run(b, ["--dump-dom", url]).stdout || "";
+  const drawn = run(b, ["--dump-dom", url]);
+  const dom = drawn.status === 0 ? drawn.stdout || "" : "";
   const state = (/data-decisionflow="(\w+)"/.exec(dom) || [])[1];
   if (state !== "ready") { out(["The page did not draw (" + (state || "no answer") + "). Open it in a browser to see why."]); return 1; }
-  const size = (/data-size="(\d+)x(\d+)"/.exec(dom) || []).slice(1);
-  for (const f of ["map.pdf", "map.png", "map.seal"]) fs.rmSync(path.join(folder, f), { force: true });
-  run(b, ["--no-pdf-header-footer", "--print-to-pdf=" + path.join(folder, "map.pdf"), url]);
-  run(b, ["--force-device-scale-factor=2", "--window-size=" + size.join(","), "--screenshot=" + path.join(folder, "map.png"), url]);
-  if (!isFile(path.join(folder, "map.pdf")) || !isFile(path.join(folder, "map.png"))) { out(["The browser did not write both prints."]); return 1; }
-  const seal = {};
-  for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) seal[f] = sha(path.join(folder, f));
-  fs.writeFileSync(path.join(folder, "map.seal"), JSON.stringify(seal, null, 2) + "\n");
-  out(["Printed and sealed: map.pdf, map.png (" + size.join(" x ") + " px)."]);
+  const size = (/data-size="(\d+)x(\d+)"/.exec(dom) || []).slice(1).map(Number);
+  if (size.length !== 2 || size.some((n) => !Number.isSafeInteger(n) || n <= 0)) { out(["The page gave no usable map size. Nothing was printed."]); return 1; }
+  const clear = () => { for (const f of ["map.seal", "map.pdf", "map.png"]) fs.rmSync(path.join(folder, f), { force: true }); };
+  clear();
+  try {
+    const pdf = run(b, ["--no-pdf-header-footer", "--print-to-pdf=" + path.join(folder, "map.pdf"), url]);
+    if (pdf.status !== 0 || !isFile(path.join(folder, "map.pdf"))) throw new Error("The browser did not write the PDF.");
+    const png = await capture(b, url, size);
+    fs.writeFileSync(path.join(folder, "map.png"), png);
+    const seal = {};
+    for (const f of ["map.md", "map.html", "map.pdf", "map.png"]) seal[f] = sha(path.join(folder, f));
+    fs.writeFileSync(path.join(folder, "map.seal"), JSON.stringify(seal, null, 2) + "\n");
+  } catch (e) {
+    clear();
+    out(["Could not print the complete map: " + e.message + " Nothing was sealed."]);
+    return 1;
+  }
+  out(["Printed and sealed: map.pdf, map.png (" + size.map((n) => n * 2).join(" x ") + " px)."]);
   return 0;
 }
 
@@ -267,5 +281,6 @@ function sharedCheck(args) {
 function usage(why) { out([why].concat(USAGE)); return 2; }
 
 const [cmd, ...args] = process.argv.slice(2);
-process.exitCode = cmd === "check" ? check(args) : cmd === "print" ? print(args) : cmd === "share" ? share(args)
-  : cmd === "shared-check" ? sharedCheck(args) : usage(cmd ? "Unknown command: " + cmd + "." : "No command given.");
+Promise.resolve().then(() => cmd === "check" ? check(args) : cmd === "print" ? print(args) : cmd === "share" ? share(args)
+  : cmd === "shared-check" ? sharedCheck(args) : usage(cmd ? "Unknown command: " + cmd + "." : "No command given."))
+  .then((code) => { process.exitCode = code; }, (e) => { out(["Could not complete the command: " + e.message]); process.exitCode = 1; });

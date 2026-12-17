@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1] - 2026-12-17
+
+- Captures the whole PNG through the browser's DevTools pipe, with an explicit viewport and map-sized
+  clip at twice the resolution. Refuses a failed or incomplete capture instead of sealing it.
+- Compares the page's embedded text with its master copy ignoring only CRLF, CR and LF differences.
+  Seals still fingerprint raw file bytes; shared copies continue to use LF. Git keeps text as LF and
+  fonts and pictures as binary.
+- Tests the shipped print command's bottom pixels in both looks. CRLF test fixtures work, and systems
+  that refuse symlinks skip only those assertions, with a reason.
+
 ## [0.2.0] - 2026-12-16
 
 - Adds `- look: hand` for notebook-paper maps with rough pen lines and textured source tape.

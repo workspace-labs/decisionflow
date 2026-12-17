@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const model = require("../skills/decisionflow/assets/template/decisionflow/model.js");
-const { skip, launches, example, draw, pdfText } = require("./support/page.js");
+const { skip, launches, example, embed, draw, pdfText } = require("./support/page.js");
+const pixels = require("./support/png.js");
 
 const opts = { skip };
 
@@ -215,14 +216,38 @@ test("printing gives one page the size of the map: the overview, the PRD, a wide
   }
 });
 
-test("a picture at the map's size holds the whole map", opts, () => {
+test("cli pictures hold the Cedar footer pixels in both looks, at twice the map's size, repeatably", opts, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decisionflow-png-"));
   try {
-    const png = path.join(dir, "map.png");
-    const d = draw(example("cedar-clinic-prd.md"), { png });
-    const buf = fs.readFileSync(png);
-    assert.equal(buf.readUInt32BE(16), d.size[0] * 2);
-    assert.equal(buf.readUInt32BE(20), d.size[1] * 2);
+    function measureFooter() {
+      const observer = new MutationObserver(() => {
+        if (document.documentElement.dataset.decisionflow !== "ready") return;
+        observer.disconnect();
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(".foot"));
+        const r = range.getBoundingClientRect();
+        document.documentElement.dataset.footerBox = JSON.stringify([r.left, r.top, r.right, r.bottom]);
+      });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decisionflow"] });
+    }
+    const prepare = (doc) => {
+      const file = path.join(doc, "map.html");
+      fs.appendFileSync(file, "\n<script>(" + measureFooter.toString() + ")();</script>\n");
+    };
+    for (const name of ["cedar-clinic-overview.md", "cedar-clinic-overview-hand.md"]) {
+      const png = path.join(dir, name + ".png"), again = path.join(dir, "again.png");
+      const text = example(name), d = draw(text, { png, prepare });
+      assert.equal(d.state, "ready", name + ": " + d.problems.join(" | "));
+      const buf = fs.readFileSync(png), p = pixels(buf);
+      assert.deepEqual([p.width, p.height], d.size.map(n => n * 2));
+      const box = /data-footer-box="([^"]+)"/.exec(d.dom);
+      assert.ok(box, name + ": footer was not measured");
+      const bounds = JSON.parse(box[1].replace(/&quot;/g, '"'));
+      assert.ok(bounds[1] > d.size[1] - 100, "the probe must inspect the bottom of the map");
+      assert.ok(p.ink(bounds) > 100, name + ": the footer's lettering is missing from the bottom pixels");
+      draw(text, { png: again, prepare });
+      assert.deepEqual(fs.readFileSync(again), buf, name + ": same-input PNG bytes changed");
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -247,9 +272,8 @@ test("cli print makes one-page PDF and picture from the page, seals them, and th
     fs.mkdirSync(folder, { recursive: true });
     fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(folder, "decisionflow"), { recursive: true });
     const text = example("cedar-clinic-prd.md");
-    fs.writeFileSync(path.join(folder, "map.md"), text);
-    fs.writeFileSync(path.join(folder, "map.html"), fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8")
-      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b));
+    fs.writeFileSync(path.join(folder, "map.md"), text.replace(/\n/g, "\r\n"));
+    fs.writeFileSync(path.join(folder, "map.html"), embed(fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8"), text).replace(/\r\n?/g, "\n"));
     fs.writeFileSync(path.join(dir, "private-words.md"), "");
     const cli = (...a) => spawnSync(process.execPath, [path.join(TEMPLATE, "decisionflow/cli.js"), ...a], { cwd: dir, encoding: "utf8" });
     const pr = cli("print", "shared/my prd", BROWSER);
@@ -269,8 +293,7 @@ test("cli print makes one-page PDF and picture from the page, seals them, and th
     fs.cpSync(path.join(TEMPLATE, "decisionflow"), path.join(plain, "decisionflow"), { recursive: true });
     const other = example("cedar-clinic-overview-shared.md");
     fs.writeFileSync(path.join(plain, "map.md"), other);
-    fs.writeFileSync(path.join(plain, "map.html"), fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8")
-      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + other + b));
+    fs.writeFileSync(path.join(plain, "map.html"), embed(fs.readFileSync(path.join(TEMPLATE, "map.html"), "utf8"), other));
     const both = cli("shared-check", ".");
     assert.equal(both.status, 0, both.stdout);
     assert.match(both.stdout, /2 shared map\(s\) read and checked: .* 1 with prints that match their seal, 1 without prints/);
@@ -465,8 +488,7 @@ test("cli print makes one sealed hand page and matching picture", opts, () => {
     const text = model.share(example("cedar-clinic-overview-hand.md")).text;
     fs.writeFileSync(path.join(folder, "map.md"), text);
     const html = path.join(folder, "map.html");
-    fs.writeFileSync(html, fs.readFileSync(html, "utf8")
-      .replace(/(<script type="text\/markdown" id="map">\n)[\s\S]*?(<\/script>)/, (_, a, b) => a + text + b));
+    fs.writeFileSync(html, embed(fs.readFileSync(html, "utf8"), text).replace(/\r\n?|\n/g, "\r\n"));
     fs.writeFileSync(path.join(dir, "private-words.md"), "");
     const cli = (...args) => spawnSync(process.execPath, [path.join(TEMPLATE, "decisionflow/cli.js"), ...args], { cwd: dir, encoding: "utf8" });
     const print = cli("print", "shared/hand", BROWSER);

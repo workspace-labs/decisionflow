@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "0.2.0";
+  var VERSION = "0.2.1";
 
   var KINDS = ["start", "decision", "changed", "not", "later", "open"];
   var WORDS = { start: "The idea", decision: "Decision", changed: "Changed", not: "Not doing", later: "Later", open: "Still open" };

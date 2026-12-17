@@ -18,7 +18,7 @@ private, then read line by line by the agent and by you before it goes anywhere.
 The skill is the folder [`skills/decisionflow/`](skills/decisionflow/): its instructions,
 [`SKILL.md`](skills/decisionflow/SKILL.md), and the page that draws a map. **Nothing to install.**
 
-**Version 0.2.0** · [how it was tested](TESTING.md)
+**Version 0.2.1** · [how it was tested](TESTING.md)
 
 ---
 

@@ -11,9 +11,14 @@ Print only a page that drew. A page that lists problems prints the problems, not
 From `docs/decision-maps/`: `node "<cli>" print "<map folder>"`, where `<cli>` is this skill's
 `assets/template/decisionflow/cli.js`. Keep each path in double quotes so a space does not split it. It finds
 Chrome or Edge (or takes its path, in quotes, as a last argument), checks
-the page carries exactly `map.md` and draws, writes `map.pdf` and `map.png` into the map folder and seals all
+the page carries exactly `map.md` (CRLF, CR and LF are equivalent) and draws, writes `map.pdf` and `map.png` into the map folder and seals all
 four files in `map.seal`. **A map in `shared/` must be printed this way**: the shared check refuses prints
 without a matching seal.
+
+The picture uses the browser's DevTools pipe: a viewport at `data-size`, device scale 2, and a capture of
+that entire rectangle, including beyond the native window's viewport. No border offset is assumed. It
+checks the page's size, viewport, title/card/footer bounds and PNG dimensions before sealing. An unsuccessful
+capture is refused and its partial prints and seal are removed. Seals always fingerprint the raw bytes.
 
 ## By hand
 
@@ -38,18 +43,16 @@ page (its work folder): the PDF and the picture are written there, wherever the 
 "<browser>" --headless=new --no-pdf-header-footer --virtual-time-budget=10000 --print-to-pdf="<folder>/map.pdf" "<file URL>"
 ```
 
-**Picture** (PNG, twice as sharp as the screen): first read the map's size. Open the page and look at the
-`data-size` value on its `<html>` element (for example `1700x919`), or print it with:
+**Picture** (PNG, exactly twice `data-size` in pixels): use the command tool, which also makes the PDF:
 
 ```text
-"<browser>" --headless=new --virtual-time-budget=10000 --dump-dom "<file URL>"
+node "<cli>" print "<folder>" "<browser>"
 ```
 
-and find `data-size="...x..."`. Then:
-
-```text
-"<browser>" --headless=new --hide-scrollbars --virtual-time-budget=10000 --force-device-scale-factor=2 --window-size=<width>,<height> --screenshot="<folder>/map.png" "<file URL>"
-```
+Do not use `--window-size` with `--screenshot` for this: on Windows the native window size can include
+borders outside the page viewport, cutting the map off even though the PNG has the requested dimensions.
+Without Node, use the browser's DevTools **Capture full size screenshot**, then inspect its dimensions
+and footer; its scale depends on that browser session and it is not a sealed print.
 
 On Windows, write the command on one line; in PowerShell, start it with `& ` before the quoted path.
 

@@ -1,5 +1,88 @@
 # How decisionflow was tested
 
+## 0.2.1, 17 December 2026
+
+Builder runs on Windows 11, Node.js 24.19.0, in the restricted workspace. Chrome and Edge were found,
+but neither could run headless here: both direct launch probes exited **2147483651**, after GPU child
+processes exited **-1073741790**, ending with **"GPU process isn't usable. Goodbye."** No sandbox bypass
+or browser flags to evade that restriction were used. A found browser remains a test failure, never a skip.
+
+| Run | Tests | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| Starting `e5abeb8`, `node --test` (two runs) | 86 | 60 | 26 | 0 |
+| Tests without a real browser: capture, CLI, model, layout and contrast | 76 | 73 | 0 | 3 |
+| First patched `node --test` in this clone | 100 | 73 | 24 | 3 |
+| First disposable CRLF copy, `node --test` | 100 | 72 | 25 | 3 |
+| New line-ending regression against the original CLI and model (expected failure) | 1 | 0 | 1 | 0 |
+| Final `node --test` in this clone (two runs) | 100 | 73 | 24 | 3 |
+| Final disposable CRLF copy, `node --test` (two runs) | 100 | 73 | 24 | 3 |
+
+The initial 26 failures were 24 browser cases and two EPERM symlink failures. The final three skips are
+only the broken-print/seal-link, linked-map-folder and linked-map-text subtests: the rest of rounds 10
+and 11 ran. The first CRLF copy also exposed a legacy-page test fixture whose tag-removal regex assumed
+LF. That regex was corrected before both final runs. Both CRLF copies converted all text files (including
+the template, examples and test helpers); they were verified to contain no bare LF, then removed.
+
+The passing CLI regressions exercise LF page + CRLF text, CRLF page + LF text, and CR in either file.
+Changed words, spaces, an added or missing line and a BOM difference are still refused by print and
+shared-check. Share output stays LF for all three input line endings. Changing only line endings after
+sealing still fails the raw-byte fingerprint check. Explicit look lines with CRLF or CR still require the
+hand assets. The line-ending regression was also run with the original `e5abeb8` CLI and model in a
+disposable copy: it failed with "map.html carries a different text from map.md"; that copy was removed.
+
+Eight simulated-browser cases run the shipped print command through its DevTools pipe boundary: a valid
+reply, failed PDF, wrong viewport, absent footer, rejected capture, closed browser, wrong PNG dimensions
+and truncated PNG. Only the valid reply seals; the failures remove partial prints and the old seal.
+The simulated page's load event precedes the navigation reply, also exercising the wait for the correct
+document before measuring it. These are simulated process/protocol checks, not evidence that a real
+browser produced a complete PNG.
+
+The replacement picture regression decodes real PNG pixels and looks for dark footer lettering in a
+measured region near the bottom of both Cedar overview looks, checks exact doubled dimensions and
+compares repeated PNG bytes. The earlier test checked dimensions only, which could pass with a blank
+bottom strip. Every test helper PNG now goes through the shipped CLI. **The real pixel and repeatability
+checks could not run here**, including the demonstration that the pixel test fails on the old Windows
+capture. The clean CLI print test now uses LF page + CRLF text; the hand print test uses CRLF page + LF text.
+
+Separate print attempts used Chrome for all three original examples and the hand overview, and Edge for
+both overview looks. All six exited 1 with "The page did not draw (no answer)"; none produced a PNG or a
+seal. **No actual pictures were available for visual inspection.** Actual PNG completeness, PDF output,
+real-browser repeatability, macOS, Linux and Node 18 remain unverified for this patch.
+
+`git diff --check` passed. `dist/decisionflow.zip` was rebuilt using the existing Python standard library
+(the `zip` command is unavailable here): all 29 archive files matched their source bytes, all 21 text
+files used LF, and the archive integrity check passed. Temporary run logs and launch diagnostics are in
+the ignored `dist/patch-checks/` folder; no test output or generated map is in the installed skill.
+
+### Independent review of 0.2.1, with real browsers
+
+The reviewer (Claude; the builder was Codex) read the whole change and ran it outside the restricted
+workspace, on Windows 11 with Node.js 24.19.0 and the installed Chrome and Edge. This covers the Windows
+browser checks the builder could not run.
+
+| Run | Tests | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| `node --test`, LF files | 100 | 97 | 0 | 3 |
+| `node --test`, every text file converted to CRLF | 100 | 97 | 0 | 3 |
+
+The three skips are the link-only subtests: this computer refuses symlinks (EPERM).
+
+- **The new tests catch the old faults.** With the original `e5abeb8` skill files, the picture test failed with
+  "the footer's lettering is missing from the bottom pixels", and the line-ending tests failed with "map.html
+  carries a different text from map.md".
+- **Repeat prints.** 32 prints of the Cedar overview, up to five at once: eight in each look in each browser. All
+  succeeded, and the eight pictures in each group were identical byte for byte. No temporary profile or browser
+  process was left behind.
+- **Tall maps.** Six maps of 12 cards with 3, 12 and 20 history lines each, in both looks, up to 15,750 pixels
+  high, in Chrome: the footer was present in every picture.
+- **Real use, from CRLF skill files in a folder with spaces and Arabic letters in its name.** Check, print, share
+  and shared-check passed in both looks; the private card was left out; a listed word planted in a shared map
+  was refused. LF text with a CRLF page printed.
+- **Seen by eye:** the owner's overview in both looks and the shared hand overview, complete from title to footer.
+
+**Not tested for 0.2.1:** macOS, Linux and Node.js 18. The picture is now made a new way on every system, so
+run `node --test` on a Mac before release.
+
 ## 0.2.0, 16 December 2026
 
 Builder run on macOS 27.2.1, Node.js 22.14.0 and headless Chrome 159. The exact 0.1.0 starting
